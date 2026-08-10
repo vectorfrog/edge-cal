@@ -1,20 +1,29 @@
 # Edge-Cal
 
-Self-hosted Calendly alternative that runs entirely on Cloudflare Workers free tier.
+The set-it-and-forget-it scheduling page. Your own Calendly alternative on Cloudflare's free tier — deploy it in 15 minutes, then never think about it again.
 
-Your own scheduling page with real-time Google Calendar sync, an admin dashboard, and sub-200ms page loads worldwide. No servers to manage, no monthly fees.
+No server updates. No database backups. No bill. One Worker with real-time Google Calendar sync, an admin dashboard, and sub-200ms page loads worldwide — running in your own Cloudflare account, under your own Google OAuth, with your data in your own database.
 
 ## Why Edge-Cal?
 
-| | Calendly Free | Cal.com | Edge-Cal |
+Most self-hostable tools quietly assume you enjoy running servers. Edge-Cal keeps everything people actually want from running their own instance — your data, your accounts, no SaaS subscription — and drops the part they hate: there is no server. The entire app is a single Cloudflare Worker serving your booking page from 300+ edge locations, with managed storage (D1 + KV) on the free tier. Deploy it once and it just keeps working.
+
+| | Calendly Free | Cal.com (self-hosted) | Edge-Cal |
 |---|---|---|---|
-| **Cost** | $0 (limited) | $0 (self-host) | $0 |
+| **Cost** | $0 (limited) | $5-20/mo VPS | $0 |
 | **Event types** | 1 | Unlimited | Unlimited |
-| **Infrastructure** | Their servers | Your server | Cloudflare edge (228+ cities) |
+| **Infrastructure** | Their servers | Docker + Postgres on your server | Cloudflare edge (300+ cities) |
 | **Data ownership** | Theirs | Yours | Yours |
-| **Page load** | ~1-2s | ~1-3s | <200ms |
+| **Page load** | ~1-2s | ~1-3s (single region) | <200ms (worldwide) |
 | **Setup time** | 5 min | 30-60 min | 15 min |
 | **Maintenance** | None | Server updates, DB backups | None |
+| **Codebase** | Closed | Large monorepo (Next.js, Prisma, tRPC) | A handful of files you can read in an afternoon |
+
+That last row matters more than it looks: the entire frontend lives in template literals with no build step, so customizing your booking page means editing a string, not learning a monorepo.
+
+### When you should use Cal.com instead
+
+Honest answer: Cal.com is a scheduling *platform*, and it's excellent. If you need team scheduling, round-robin routing, payments on bookings, video integrations, or an app ecosystem, use Cal.com — Edge-Cal doesn't do those things and doesn't try to. Edge-Cal is for the individual who wants a fast personal booking page with zero infrastructure and zero cost, full stop.
 
 ## What You Get
 
