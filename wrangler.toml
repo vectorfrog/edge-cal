@@ -1,0 +1,31 @@
+name = "edge-cal"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+
+# Workers Logs — view with `npx wrangler tail` or in the Cloudflare dashboard
+[observability]
+enabled = true
+
+[observability.logs]
+head_sampling_rate = 1
+
+# Local development secrets (create .dev.vars file)
+# GOOGLE_CLIENT_ID = "your-client-id"
+# GOOGLE_CLIENT_SECRET = "your-client-secret"
+
+# KV namespace for storing OAuth tokens and cache.
+# preview_id is intentionally NOT set: plain `wrangler dev` uses local storage and
+# doesn't need it, and pointing preview at the production id would let `wrangler
+# dev --remote` read/write LIVE tokens and sessions. If you want --remote, create
+# a dedicated namespace first:  npx wrangler kv namespace create KV --preview
+[[kv_namespaces]]
+binding = "KV"
+id = "your-kv-namespace-id"
+
+# D1 database for persistent storage
+# Run: npx wrangler d1 create gcal-scheduler
+# Then replace database_id below with the ID from output
+[[d1_databases]]
+binding = "DB"
+database_name = "gcal-scheduler"
+database_id = "your-d1-database-id"

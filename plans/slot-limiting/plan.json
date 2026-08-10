@@ -1,0 +1,86 @@
+{
+  "spec": "spec.md",
+  "language": "typescript",
+  "status": "done",
+  "completion_promise": "SLOT_LIMITING_COMPLETE",
+  "tasks": [
+    {
+      "id": "db-migration",
+      "description": "Create database migration file migrations/0003_add_slot_limiting.sql with three ALTER TABLE statements: Add max_slots_per_day INTEGER DEFAULT NULL, days_forward_limit INTEGER DEFAULT 14, max_days_per_week INTEGER DEFAULT NULL to event_types table. Include CHECK constraints: days_forward_limit >= 1 AND days_forward_limit <= 90, max_days_per_week >= 1 AND max_days_per_week <= 7, max_slots_per_day >= 1 AND max_slots_per_day <= 20.",
+      "depends_on": [],
+      "status": "done",
+      "verify": {
+        "command": "wrangler d1 execute gcal-scheduler --file=./migrations/0003_add_slot_limiting.sql --local"
+      },
+      "blocked_reason": null,
+      "notes": "Must run migration manually after creation"
+    },
+    {
+      "id": "slot-limiting-algorithm",
+      "description": "Create src/slot-limiting.ts module with applySlotLimits() function. Takes parameters: availableSlots array, busySlots from Google Calendar, eventType object with (days_forward_limit, max_days_per_week, max_slots_per_day), currentDate. Algorithm: Step 1 - filter slots to days_forward_limit. Step 2 - if max_days_per_week set, group by week (Sun-Sat), for each week count days with existing bookings in busySlots, select N busiest days (most bookings) or evenly distribute if no bookings (Mon/Wed/Fri for 3), remove non-selected days. Step 3 - if max_slots_per_day set, for each day group slots, find bookings that day in busySlots, select N slots within 2 hours of bookings (or 10am-2pm window if none), truncate to max. Export TypeScript interface SlotLimitConfig. Use existing AvailableSlot and BusySlot types from availability.ts.",
+      "depends_on": [],
+      "status": "done",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "Core algorithm, independent of DB changes"
+    },
+    {
+      "id": "update-booking-route",
+      "description": "Modify /book/:username/:event route in src/index.ts around lines 472-511. After calculateAvailableSlots() call (line 499), load event type limiting fields (max_slots_per_day, days_forward_limit, max_days_per_week). Import applySlotLimits from slot-limiting.ts. Call applySlotLimits(availableSlots, busySlots, eventType, new Date()) to get filtered slots. Replace availableSlots with filtered result before JSON.stringify at line 511. Change hardcoded daysAhead parameter to use eventType.days_forward_limit || 14.",
+      "depends_on": ["slot-limiting-algorithm"],
+      "status": "done",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "Integration complete - Added import for applySlotLimits from ./slot-limiting. Updated timeMax calculation to use eventType.days_forward_limit || 14 via daysAhead variable (line 475). Updated calculateAvailableSlots() call to use eventType.days_forward_limit || 14 instead of hardcoded 14 (line 500). Added applySlotLimits() call after calculateAvailableSlots() (lines 503-511) with proper config object. Replaced all references to availableSlots with limitedSlots in slotsByDate grouping and JSON.stringify. Build passes successfully."
+    },
+    {
+      "id": "admin-ui-form-fields",
+      "description": "Update admin event type edit form in src/index.ts GET /admin/event-types/:id/edit route. After duration_minutes field, add new section 'Availability Limits' with three number inputs: (1) days_forward_limit (min:1 max:90 default:14 label:'Days Forward Limit' help:'How many days into the future to show availability'), (2) max_days_per_week (min:1 max:7 placeholder:'All days (7)' label:'Maximum Days Per Week' help:'Limit to N days per week. Prioritizes days with existing bookings.'), (3) max_slots_per_day (min:1 max:20 placeholder:'Unlimited' label:'Maximum Slots Per Day' help:'Limit visible time slots per day. Leave empty for unlimited.'). Pre-fill values from eventType object. Match Refined Tech Luxury aesthetic. Use same form styling as duration field.",
+      "depends_on": ["db-migration"],
+      "status": "done",
+      "type": "page",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "UI for new settings - Added 'Availability Limits' section with three number inputs (lines 2752-2771). Fields pre-filled from eventType with proper defaults (days_forward_limit defaults to 14, optional fields show empty string for NULL). Matches Refined Tech Luxury aesthetic with same form styling as other fields."
+    },
+    {
+      "id": "admin-create-handler",
+      "description": "Update POST /admin/event-types route in src/index.ts to handle new fields. After existing form.get() calls for name/slug/description/duration, add: days_forward_limit = parseInt(form.get('days_forward_limit')) || 14, max_days_per_week = form.get('max_days_per_week') ? parseInt(form.get('max_days_per_week')) : null, max_slots_per_day = form.get('max_slots_per_day') ? parseInt(form.get('max_slots_per_day')) : null. Validate: days_forward_limit 1-90, max_days_per_week 1-7 or null, max_slots_per_day 1-20 or null. Pass to createEventType() in db.ts (update function signature to accept new fields). Return 400 error with validation message if invalid.",
+      "depends_on": ["db-migration"],
+      "status": "done",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "Create handler for new fields - Added field parsing with defaults (days_forward_limit defaults to 14), validation for all three fields with proper range checks (1-90, 1-7, 1-20), and passed all fields to createEventType()"
+    },
+    {
+      "id": "admin-update-handler",
+      "description": "Update POST /admin/event-types/:id route in src/index.ts to handle new fields. Same parsing logic as create handler: days_forward_limit, max_days_per_week, max_slots_per_day from form data. Same validation: days_forward_limit 1-90, max_days_per_week 1-7 or null, max_slots_per_day 1-20 or null. Pass to updateEventType() in db.ts (update function signature to accept new fields). Return 400 error with validation message if invalid.",
+      "depends_on": ["db-migration"],
+      "status": "done",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "Update handler completed - Added parsing for days_forward_limit (default 14), max_days_per_week (nullable), max_slots_per_day (nullable) after existing field parsing. Added validation for all three fields with proper range checks (lines 2860-2873). Updated updateEventType() call to pass all three new fields (lines 2886-2895). Build passes successfully."
+    },
+    {
+      "id": "update-db-helpers",
+      "description": "Update src/db.ts functions to handle new event_types columns. Modify createEventType() to accept days_forward_limit, max_days_per_week, max_slots_per_day parameters and include in INSERT statement. Modify updateEventType() to accept same parameters and include in UPDATE statement. Modify getEventTypeById() and getAllEventTypes() to SELECT new columns (no code change needed, but verify queries return new fields). Update EventType interface in src/types.ts to include: days_forward_limit: number; max_days_per_week: number | null; max_slots_per_day: number | null.",
+      "depends_on": ["db-migration"],
+      "status": "done",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "Database layer updates - EventType interface updated in src/db.ts (not src/types.ts), createEventType() and updateEventType() functions updated to accept and handle all three new fields"
+    }
+  ]
+}

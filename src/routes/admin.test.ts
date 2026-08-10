@@ -1,0 +1,279 @@
+/**
+ * Route-level tests for admin auth gating, IDOR protection, XSS escaping,
+ * and the global 404/500 handlers.
+ */
+
+import { describe, it, expect, beforeEach } from 'vitest';
+import app from '../index';
+import { SESSION_COOKIE_NAME } from '../session';
+import {
+  createMockEnv,
+  seedUser,
+  seedEventType,
+  seedSession,
+  type MockEnvBundle,
+} from '../test-utils/mock-env';
+
+let bundle: MockEnvBundle;
+
+beforeEach(() => {
+  bundle = createMockEnv();
+});
+
+function cookieHeader(sessionId: string): Record<string, string> {
+  return { Cookie: `${SESSION_COOKIE_NAME}=${sessionId}` };
+}
+
+describe('auth gating', () => {
+  const protectedRoutes: Array<[string, string]> = [
+    ['GET', '/admin'],
+    ['GET', '/admin/event-types'],
+    ['GET', '/admin/event-types/new'],
+    ['GET', '/admin/event-types/some-id/edit'],
+    ['GET', '/admin/availability'],
+    ['POST', '/admin/event-types'],
+    ['POST', '/admin/event-types/some-id'],
+    ['POST', '/admin/event-types/some-id/delete'],
+    ['POST', '/admin/availability'],
+    ['GET', '/test/calendars'],
+    ['GET', '/test/freebusy'],
+    ['GET', '/test/performance'],
+    ['GET', '/debug/tokens'],
+  ];
+
+  it.each(protectedRoutes)(
+    '%s %s redirects to /admin/auth/start without a session cookie',
+    async (method, path) => {
+      const res = await app.request(path, { method }, bundle.env);
+
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('/admin/auth/start');
+    }
+  );
+
+  it('rejects a session cookie that does not exist in KV', async () => {
+    const res = await app.request(
+      '/admin',
+      { headers: cookieHeader('bogus-session-id') },
+      bundle.env
+    );
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/admin/auth/start');
+  });
+
+  it('GET /admin with a valid session returns 200 and shows the user email', async () => {
+    const user = seedUser(bundle.data);
+    const sessionId = await seedSession(bundle.kv, user.id, user.email);
+
+    const res = await app.request(
+      '/admin',
+      { headers: cookieHeader(sessionId) },
+      bundle.env
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('owner@example.com');
+  });
+});
+
+describe('IDOR protection', () => {
+  let sessionId: string;
+
+  beforeEach(async () => {
+    const alice = seedUser(bundle.data, {
+      id: 'user-a',
+      username: 'alice',
+      email: 'alice@example.com',
+    });
+    seedUser(bundle.data, {
+      id: 'user-b',
+      username: 'bob',
+      email: 'bob@example.com',
+    });
+    seedEventType(bundle.data, {
+      id: 'et-a',
+      user_id: 'user-a',
+      slug: 'intro',
+      name: 'Alice Intro Call',
+    });
+    seedEventType(bundle.data, {
+      id: 'et-b',
+      user_id: 'user-b',
+      slug: 'secret',
+      name: 'Bob Secret Meeting',
+      duration_minutes: 30,
+    });
+    sessionId = await seedSession(bundle.kv, alice.id, alice.email);
+  });
+
+  it("GET edit form for another user's event type does not render it", async () => {
+    const res = await app.request(
+      '/admin/event-types/et-b/edit',
+      { headers: cookieHeader(sessionId) },
+      bundle.env
+    );
+
+    // Not-found redirect, never Bob's data.
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toContain('/admin/event-types?error=');
+    const body = await res.text();
+    expect(body).not.toContain('Bob Secret Meeting');
+  });
+
+  it('partial update leaves omitted config fields unchanged', async () => {
+    seedEventType(bundle.data, {
+      id: 'et-a90',
+      user_id: 'user-a',
+      slug: 'longwindow',
+      name: 'Long Window',
+      days_forward_limit: 90,
+      is_active: 1,
+    });
+
+    // No days_forward_limit or is_active in the form — must not reset them.
+    const form = new URLSearchParams({
+      name: 'Long Window Renamed',
+      slug: 'longwindow',
+      duration_minutes: '30',
+    });
+
+    const res = await app.request(
+      '/admin/event-types/et-a90',
+      {
+        method: 'POST',
+        headers: {
+          ...cookieHeader(sessionId),
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: form.toString(),
+      },
+      bundle.env
+    );
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toContain('success=');
+    const row = bundle.data.eventTypes.find((e) => e.id === 'et-a90')!;
+    expect(row.name).toBe('Long Window Renamed');
+    expect(row.days_forward_limit).toBe(90);
+    expect(row.is_active).toBe(1);
+  });
+
+  it('rejects a non-binary is_active value', async () => {
+    const form = new URLSearchParams({
+      name: 'Alice Intro Call',
+      slug: 'intro',
+      duration_minutes: '30',
+      is_active: 'banana',
+    });
+
+    const res = await app.request(
+      '/admin/event-types/et-a',
+      {
+        method: 'POST',
+        headers: {
+          ...cookieHeader(sessionId),
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: form.toString(),
+      },
+      bundle.env
+    );
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toContain(
+      encodeURIComponent('Active status must be 0 or 1')
+    );
+    const row = bundle.data.eventTypes.find((e) => e.id === 'et-a')!;
+    expect(row.is_active).toBe(1);
+  });
+
+  it("POST update against another user's event type does not modify it", async () => {
+    const form = new URLSearchParams({
+      name: 'Hacked Name',
+      slug: 'hacked',
+      duration_minutes: '45',
+      is_active: '1',
+      days_forward_limit: '14',
+    });
+
+    const res = await app.request(
+      '/admin/event-types/et-b',
+      {
+        method: 'POST',
+        headers: {
+          ...cookieHeader(sessionId),
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: form.toString(),
+      },
+      bundle.env
+    );
+
+    // Zero-row update (scoped to WHERE id = ? AND user_id = <alice>) must
+    // surface as not-found, and Bob's row must be untouched.
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toContain(
+      `error=${encodeURIComponent('Event type not found')}`
+    );
+    const bobEventType = bundle.data.eventTypes.find((e) => e.id === 'et-b')!;
+    expect(bobEventType.name).toBe('Bob Secret Meeting');
+    expect(bobEventType.slug).toBe('secret');
+    expect(bobEventType.duration_minutes).toBe(30);
+  });
+});
+
+describe('XSS regression', () => {
+  it('escapes an injected ?error= payload on the event types list', async () => {
+    const user = seedUser(bundle.data);
+    const sessionId = await seedSession(bundle.kv, user.id, user.email);
+    const payload = '<img src=x onerror=alert(1)>';
+
+    const res = await app.request(
+      `/admin/event-types?error=${encodeURIComponent(payload)}`,
+      { headers: cookieHeader(sessionId) },
+      bundle.env
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).not.toContain('<img src=x');
+    expect(body).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
+});
+
+describe('public routes and error handlers', () => {
+  it('GET / (home) is public and returns 200', async () => {
+    const res = await app.request('/', {}, bundle.env);
+
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('Edge-Cal');
+  });
+
+  it('GET /nonexistent returns the global 404 handler', async () => {
+    const res = await app.request('/nonexistent', {}, bundle.env);
+
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain('Page not found');
+  });
+
+  it('a route that throws returns the generic 500 with no error detail', async () => {
+    const user = seedUser(bundle.data);
+    const sessionId = await seedSession(bundle.kv, user.id, user.email);
+
+    // GET /admin/availability has no try/catch around the rules query, so a
+    // DB failure there reaches the global onError handler.
+    bundle.db.failOn('availability_rules', 'SECRET_DB_DETAIL');
+
+    const res = await app.request(
+      '/admin/availability',
+      { headers: cookieHeader(sessionId) },
+      bundle.env
+    );
+
+    expect(res.status).toBe(500);
+    const body = await res.text();
+    expect(body).toContain('Something went wrong');
+    expect(body).not.toContain('SECRET_DB_DETAIL');
+  });
+});

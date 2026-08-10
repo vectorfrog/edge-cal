@@ -1,0 +1,1020 @@
+/**
+ * Public booking page template (calendar, time slots, booking modal).
+ *
+ * The embedded client-side JS (calendar rendering, modal handling,
+ * submitBooking, month-navigation setDate(1) fix) is moved verbatim
+ * from the original route handler.
+ */
+
+import type { User, EventType } from '../db';
+import { escapeHtml } from '../html';
+
+/**
+ * Embed a string as a JS string literal inside the inline <script>.
+ * JSON.stringify handles quoting/escaping; '<' is escaped to prevent
+ * '</script>' breakout. escapeHtml would be wrong inside a script.
+ */
+function jsString(value: string): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c');
+}
+
+export function bookingPage(params: {
+  user: User;
+  eventType: EventType;
+  username: string;
+  event: string;
+  slotsData: string;
+}): string {
+  const { user, eventType, username, event, slotsData } = params;
+  const ownerName = escapeHtml(user.full_name || username);
+
+  return `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Book ${escapeHtml(eventType.name)} - ${ownerName}</title>
+          <link rel="preconnect" href="https://fonts.googleapis.com">
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+          <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,200;9..144,700&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+          <style>
+            * {
+              margin: 0;
+              padding: 0;
+              box-sizing: border-box;
+            }
+
+            :root {
+              /* Refined Tech Luxury Palette */
+              --color-primary: #18181b;
+              --color-accent: #10b981;
+              --color-background: #fafaf9;
+              --color-surface: #ffffff;
+              --color-text: #18181b;
+              --color-text-muted: #71717a;
+              --color-border: #e4e4e7;
+              --color-hover: #f4f4f5;
+
+              /* Typography */
+              --font-display: 'Fraunces', serif;
+              --font-body: 'DM Sans', sans-serif;
+            }
+
+            @keyframes fadeInUp {
+              from {
+                opacity: 0;
+                transform: translateY(20px);
+              }
+              to {
+                opacity: 1;
+                transform: translateY(0);
+              }
+            }
+
+            @keyframes glowPulse {
+              0%, 100% { box-shadow: 0 0 20px rgba(16, 185, 129, 0.3); }
+              50% { box-shadow: 0 0 30px rgba(16, 185, 129, 0.5); }
+            }
+
+            body {
+              font-family: var(--font-body);
+              background: var(--color-background);
+              color: var(--color-text);
+              line-height: 1.6;
+              background-image:
+                radial-gradient(at 80% 20%, rgba(16, 185, 129, 0.08), transparent 50%),
+                radial-gradient(at 20% 80%, rgba(24, 24, 27, 0.05), transparent 50%);
+              min-height: 100vh;
+            }
+            .container {
+              max-width: 1200px;
+              margin: 0 auto;
+              padding: 60px 24px;
+              animation: fadeInUp 0.8s ease-out;
+            }
+
+            .back-link {
+              color: var(--color-text-muted);
+              text-decoration: none;
+              font-size: 14px;
+              font-weight: 500;
+              display: inline-flex;
+              align-items: center;
+              gap: 6px;
+              margin-bottom: 48px;
+              transition: all 0.3s ease;
+            }
+            .back-link:hover {
+              color: var(--color-accent);
+              transform: translateX(-4px);
+            }
+
+            header {
+              margin-bottom: 56px;
+              animation: fadeInUp 0.8s ease-out 0.1s backwards;
+            }
+
+            .event-info {
+              display: flex;
+              align-items: flex-start;
+              gap: 20px;
+            }
+
+            .event-icon {
+              width: 56px;
+              height: 56px;
+              background: linear-gradient(135deg, var(--color-accent), #059669);
+              border-radius: 12px;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              font-size: 28px;
+              flex-shrink: 0;
+              box-shadow:
+                0 4px 6px rgba(16, 185, 129, 0.15),
+                0 10px 20px rgba(16, 185, 129, 0.1);
+            }
+
+            .event-details h1 {
+              font-family: var(--font-display);
+              font-size: 36px;
+              font-weight: 700;
+              letter-spacing: -0.02em;
+              margin-bottom: 8px;
+              line-height: 1.2;
+            }
+
+            .event-meta {
+              color: var(--color-text-muted);
+              font-size: 15px;
+              display: flex;
+              gap: 24px;
+              flex-wrap: wrap;
+            }
+
+            .meta-item {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              font-weight: 500;
+            }
+            .booking-interface {
+              display: grid;
+              grid-template-columns: repeat(12, 1fr);
+              gap: 80px;
+              animation: fadeInUp 0.8s ease-out 0.2s backwards;
+            }
+
+            @media (max-width: 1024px) {
+              .booking-interface {
+                grid-template-columns: 1fr;
+                gap: 0;
+                display: flex;
+                flex-direction: column;
+              }
+
+              .calendar-section {
+                order: 1;
+                padding: 20px 20px 12px 20px !important;
+                margin-bottom: 12px !important;
+              }
+
+              .slots-section {
+                order: 2;
+                min-height: auto !important;
+              }
+
+              .empty-state {
+                padding: 32px 24px !important;
+              }
+            }
+
+            /* Calendar Section - Left side, columns 1-6 */
+            .calendar-section {
+              grid-column: 1 / 6;
+              grid-row: 1;
+              background: var(--color-surface);
+              border-radius: 16px;
+              padding: 32px;
+              box-shadow:
+                0 1px 2px rgba(0, 0, 0, 0.04),
+                0 4px 8px rgba(0, 0, 0, 0.04),
+                0 12px 24px rgba(0, 0, 0, 0.06);
+            }
+
+            .calendar-header {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              margin-bottom: 28px;
+            }
+
+            .month-nav {
+              display: flex;
+              gap: 8px;
+            }
+
+            .nav-btn {
+              background: var(--color-surface);
+              border: 1.5px solid var(--color-border);
+              border-radius: 8px;
+              width: 40px;
+              height: 40px;
+              cursor: pointer;
+              font-size: 18px;
+              color: var(--color-text-muted);
+              padding: 0;
+              transition: all 0.2s ease;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+            }
+
+            .nav-btn:hover {
+              background: var(--color-hover);
+              border-color: var(--color-accent);
+              color: var(--color-accent);
+              transform: scale(1.05);
+            }
+
+            .month-label {
+              font-family: var(--font-display);
+              font-size: 20px;
+              font-weight: 700;
+              flex: 1;
+              text-align: center;
+              letter-spacing: -0.01em;
+            }
+
+            .calendar-grid {
+              display: grid;
+              grid-template-columns: repeat(7, 1fr);
+              gap: 6px;
+            }
+
+            .weekday {
+              text-align: center;
+              font-size: 11px;
+              font-weight: 700;
+              color: var(--color-text-muted);
+              text-transform: uppercase;
+              letter-spacing: 0.05em;
+              padding: 12px 0;
+            }
+
+            .day {
+              aspect-ratio: 1;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              border-radius: 10px;
+              font-size: 15px;
+              font-weight: 500;
+              cursor: pointer;
+              border: 2px solid transparent;
+              background: var(--color-background);
+              transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+              position: relative;
+            }
+
+            .day.empty {
+              background: transparent;
+              cursor: default;
+            }
+
+            .day.unavailable {
+              color: #d4d4d8;
+              cursor: not-allowed;
+              background: transparent;
+            }
+
+            .day.available:hover {
+              border-color: var(--color-accent);
+              background: #f0fdf4;
+              transform: translateY(-2px) scale(1.05);
+              box-shadow: 0 4px 12px rgba(16, 185, 129, 0.15);
+            }
+
+            .day.selected {
+              background: var(--color-accent);
+              color: white;
+              font-weight: 700;
+              border-color: var(--color-accent);
+              box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+              animation: glowPulse 2s infinite;
+            }
+
+            .timezone {
+              margin-top: 28px;
+              padding-top: 24px;
+              border-top: 1.5px solid var(--color-border);
+              font-size: 14px;
+              color: var(--color-text-muted);
+              font-weight: 500;
+              text-align: center;
+            }
+
+            /* Time Slots Section - Right side, columns 6-13 */
+            .slots-section {
+              grid-column: 6 / 13;
+              grid-row: 1;
+              min-height: 500px;
+            }
+
+
+            .slots-header {
+              margin-bottom: 28px;
+            }
+
+            .selected-date {
+              font-family: var(--font-display);
+              font-size: 24px;
+              font-weight: 700;
+              margin-bottom: 8px;
+              letter-spacing: -0.01em;
+            }
+
+            .slot-count {
+              font-size: 15px;
+              color: var(--color-text-muted);
+              font-weight: 500;
+            }
+
+            .time-slots {
+              display: grid;
+              grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+              gap: 12px;
+              margin-bottom: 40px;
+            }
+
+            .time-slot {
+              background: var(--color-surface);
+              border: 2px solid var(--color-border);
+              border-radius: 10px;
+              padding: 14px 16px;
+              text-align: center;
+              cursor: pointer;
+              font-size: 15px;
+              font-weight: 600;
+              color: var(--color-text);
+              transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+              box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+            }
+
+            .time-slot:hover {
+              border-color: var(--color-accent);
+              background: #f0fdf4;
+              transform: translateY(-2px);
+              box-shadow: 0 4px 12px rgba(16, 185, 129, 0.12);
+            }
+
+            .time-slot.selected {
+              background: var(--color-accent);
+              border-color: var(--color-accent);
+              color: white;
+              box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+            }
+
+            .empty-state {
+              text-align: center;
+              padding: 120px 24px;
+              color: var(--color-text-muted);
+            }
+
+            .empty-state-icon {
+              font-size: 64px;
+              margin-bottom: 20px;
+              opacity: 0.2;
+            }
+
+            .empty-state h3 {
+              font-family: var(--font-display);
+              font-size: 20px;
+              font-weight: 700;
+              margin-bottom: 8px;
+              color: var(--color-text);
+            }
+
+            .empty-state p {
+              font-size: 15px;
+            }
+
+            /* Modal Backdrop */
+            .modal-backdrop {
+              position: fixed;
+              top: 0;
+              left: 0;
+              right: 0;
+              bottom: 0;
+              background: rgba(0, 0, 0, 0.6);
+              backdrop-filter: blur(4px);
+              z-index: 1000;
+              display: none;
+              animation: fadeIn 0.25s ease-out;
+            }
+
+            .modal-backdrop.active {
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              padding: 20px;
+            }
+
+            @keyframes fadeIn {
+              from { opacity: 0; }
+              to { opacity: 1; }
+            }
+
+            @keyframes slideUp {
+              from {
+                opacity: 0;
+                transform: translateY(40px);
+              }
+              to {
+                opacity: 1;
+                transform: translateY(0);
+              }
+            }
+
+            /* Modal Container */
+            .booking-modal {
+              background: var(--color-surface);
+              border-radius: 20px;
+              max-width: 560px;
+              width: 100%;
+              max-height: 90vh;
+              overflow-y: auto;
+              box-shadow:
+                0 4px 6px rgba(0, 0, 0, 0.05),
+                0 10px 20px rgba(0, 0, 0, 0.1),
+                0 20px 40px rgba(0, 0, 0, 0.15);
+              animation: slideUp 0.3s ease-out;
+              position: relative;
+            }
+
+            @media (max-width: 640px) {
+              .booking-modal {
+                max-width: 100%;
+                max-height: 95vh;
+                border-radius: 20px 20px 0 0;
+                margin-top: auto;
+              }
+
+              .modal-backdrop.active {
+                align-items: flex-end;
+                padding: 0;
+              }
+            }
+
+            /* Modal Header */
+            .modal-header {
+              padding: 32px 32px 24px;
+              border-bottom: 2px solid var(--color-border);
+              position: relative;
+            }
+
+            .modal-close {
+              position: absolute;
+              top: 24px;
+              right: 24px;
+              width: 36px;
+              height: 36px;
+              border: none;
+              background: var(--color-hover);
+              border-radius: 8px;
+              cursor: pointer;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              color: var(--color-text-muted);
+              transition: all 0.2s ease;
+            }
+
+            .modal-close:hover {
+              background: var(--color-border);
+              color: var(--color-text);
+            }
+
+            .modal-title {
+              font-family: var(--font-display);
+              font-size: 24px;
+              font-weight: 700;
+              color: var(--color-text);
+              letter-spacing: -0.02em;
+              margin-bottom: 8px;
+            }
+
+            .modal-subtitle {
+              font-size: 15px;
+              color: var(--color-text-muted);
+              font-weight: 500;
+            }
+
+            /* Modal Body */
+            .modal-body {
+              padding: 32px;
+            }
+
+            .form-header {
+              margin-bottom: 28px;
+              padding-bottom: 20px;
+              border-bottom: 2px solid var(--color-border);
+            }
+
+            .selected-time-display {
+              font-family: var(--font-display);
+              font-size: 18px;
+              font-weight: 700;
+              color: var(--color-text);
+              letter-spacing: -0.01em;
+            }
+
+            .form-group {
+              margin-bottom: 20px;
+            }
+
+            label {
+              display: block;
+              font-weight: 700;
+              font-size: 14px;
+              margin-bottom: 8px;
+              color: var(--color-text);
+              letter-spacing: -0.01em;
+            }
+
+            input, textarea {
+              width: 100%;
+              padding: 12px 16px;
+              border: 2px solid var(--color-border);
+              border-radius: 10px;
+              font-size: 15px;
+              font-family: var(--font-body);
+              background: var(--color-surface);
+              color: var(--color-text);
+              transition: all 0.2s ease;
+            }
+
+            input:focus, textarea:focus {
+              outline: none;
+              border-color: var(--color-accent);
+              box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+              background: white;
+            }
+
+            input::placeholder, textarea::placeholder {
+              color: #a1a1aa;
+            }
+
+            textarea {
+              resize: vertical;
+              min-height: 100px;
+              line-height: 1.6;
+            }
+
+            /* Modal Footer */
+            .modal-footer {
+              padding: 24px 32px 32px;
+              border-top: 2px solid var(--color-border);
+              display: flex;
+              gap: 12px;
+            }
+
+            .btn {
+              padding: 14px 24px;
+              border-radius: 10px;
+              font-size: 15px;
+              font-weight: 700;
+              cursor: pointer;
+              transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+              font-family: var(--font-body);
+              border: none;
+              flex: 1;
+            }
+
+            .btn-primary {
+              background: var(--color-accent);
+              color: white;
+            }
+
+            .btn-primary:hover {
+              background: #059669;
+              transform: translateY(-1px);
+              box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+            }
+
+            .btn-primary:active {
+              transform: translateY(0);
+            }
+
+            .btn-primary:disabled {
+              background: #a1a1aa;
+              cursor: not-allowed;
+              transform: none;
+              box-shadow: none;
+            }
+
+            .btn-secondary {
+              background: var(--color-surface);
+              color: var(--color-text);
+              border: 2px solid var(--color-border);
+            }
+
+            .btn-secondary:hover {
+              background: var(--color-hover);
+              border-color: var(--color-text);
+            }
+
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <a href="/" class="back-link">← Back</a>
+
+            <header>
+              <div class="event-info">
+                <div class="event-icon">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                  </svg>
+                </div>
+                <div class="event-details">
+                  <h1>${escapeHtml(eventType.name)}</h1>
+                  <div class="event-meta">
+                    <span class="meta-item">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <polyline points="12 6 12 12 16 14"></polyline>
+                      </svg>
+                      ${escapeHtml(eventType.duration_minutes)} minutes
+                    </span>
+                    <span class="meta-item">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="12" cy="7" r="4"></circle>
+                      </svg>
+                      ${ownerName}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </header>
+
+            <div class="booking-interface">
+              <!-- Time Slots Section (Left) -->
+              <div class="slots-section">
+                <div id="slots-container">
+                  <div class="empty-state">
+                    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.2; margin: 0 auto 20px;">
+                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                      <line x1="16" y1="2" x2="16" y2="6"></line>
+                      <line x1="8" y1="2" x2="8" y2="6"></line>
+                      <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
+                    <h3>Select a date</h3>
+                    <p>Choose an available date from the calendar to see time slots</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Calendar Section (Right) -->
+              <div class="calendar-section">
+                <div class="calendar-header">
+                  <div class="month-nav">
+                    <button class="nav-btn" onclick="previousMonth()">‹</button>
+                  </div>
+                  <div class="month-label" id="month-label"></div>
+                  <div class="month-nav">
+                    <button class="nav-btn" onclick="nextMonth()">›</button>
+                  </div>
+                </div>
+
+                <div class="calendar-grid" id="calendar-grid">
+                  <div class="weekday">M</div>
+                  <div class="weekday">T</div>
+                  <div class="weekday">W</div>
+                  <div class="weekday">T</div>
+                  <div class="weekday">F</div>
+                  <div class="weekday">S</div>
+                  <div class="weekday">S</div>
+                </div>
+
+                <div class="timezone">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: middle; margin-right: 6px;">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                  </svg>
+                  ${escapeHtml(user.timezone)}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Booking Modal -->
+          <div class="modal-backdrop" id="modal-backdrop" onclick="closeModalOnBackdrop(event)">
+            <div class="booking-modal" onclick="event.stopPropagation()">
+              <div class="modal-header">
+                <button class="modal-close" onclick="closeModal()" aria-label="Close">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+                <h2 class="modal-title">Enter your details</h2>
+                <p class="modal-subtitle" id="modal-subtitle">You're booking 30-Minute Meeting</p>
+              </div>
+
+              <form id="booking-form" onsubmit="submitBooking(event)">
+                <div class="modal-body">
+                  <div class="form-group">
+                    <label for="name">Name *</label>
+                    <input type="text" id="name" name="name" required placeholder="John Doe" autocomplete="name">
+                  </div>
+
+                  <div class="form-group">
+                    <label for="email">Email *</label>
+                    <input type="email" id="email" name="email" required placeholder="john@example.com" autocomplete="email">
+                  </div>
+
+                  <div class="form-group">
+                    <label for="notes">Additional notes (optional)</label>
+                    <textarea id="notes" name="notes" placeholder="Please share anything that will help prepare for our meeting"></textarea>
+                  </div>
+                </div>
+
+                <div class="modal-footer">
+                  <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+                  <button type="submit" class="btn btn-primary" id="submit-btn">Schedule Event</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <script>
+            // Available slots data from server.
+            // slotsData is JSON.stringify(...).replace(/</g, '\\u003c') from the
+            // route — script-safe JSON, so no escapeHtml here (it would corrupt it).
+            const allSlots = ${slotsData};
+
+            // Organize slots by date
+            const slotsByDate = {};
+            allSlots.forEach(slot => {
+              if (!slotsByDate[slot.date]) {
+                slotsByDate[slot.date] = [];
+              }
+              slotsByDate[slot.date].push(slot);
+            });
+
+            let currentMonth = new Date();
+            let selectedDate = null;
+            let selectedSlot = null;
+
+            // Initialize calendar
+            renderCalendar();
+
+            function renderCalendar() {
+              const year = currentMonth.getFullYear();
+              const month = currentMonth.getMonth();
+
+              // Update month label
+              document.getElementById('month-label').textContent =
+                currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+              // Get first day of month and number of days
+              const firstDay = new Date(year, month, 1);
+              const lastDay = new Date(year, month + 1, 0);
+              const daysInMonth = lastDay.getDate();
+              const startingDayOfWeek = (firstDay.getDay() + 6) % 7; // Monday = 0
+
+              const calendarGrid = document.getElementById('calendar-grid');
+
+              // Remove all day elements (keep weekday headers)
+              const existingDays = calendarGrid.querySelectorAll('.day');
+              existingDays.forEach(day => day.remove());
+
+              // Add days from previous month
+              const prevMonthLastDay = new Date(year, month, 0).getDate();
+              for (let i = startingDayOfWeek - 1; i >= 0; i--) {
+                const dayEl = document.createElement('div');
+                dayEl.className = 'day unavailable';
+                dayEl.textContent = prevMonthLastDay - i;
+                calendarGrid.appendChild(dayEl);
+              }
+
+              // Add days of month
+              for (let day = 1; day <= daysInMonth; day++) {
+                const date = new Date(year, month, day);
+                // Format to match availability data: "Monday, January 30"
+                const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+                const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+                const dateStr = \`\${days[date.getDay()]}, \${months[date.getMonth()]} \${date.getDate()}\`;
+
+                const dayEl = document.createElement('div');
+                dayEl.className = 'day';
+                dayEl.textContent = day;
+
+                // A day is bookable iff the server shipped slots for it. Slot
+                // dates are OWNER-timezone: comparing against the visitor's
+                // local clock would wrongly disable the owner's current day
+                // for visitors in timezones ahead of the owner.
+                const hasSlots = slotsByDate[dateStr] && slotsByDate[dateStr].length > 0;
+
+                if (!hasSlots) {
+                  dayEl.classList.add('unavailable');
+                } else {
+                  dayEl.classList.add('available');
+                  dayEl.onclick = () => selectDate(dateStr, date);
+                }
+
+                if (selectedDate === dateStr) {
+                  dayEl.classList.add('selected');
+                }
+
+                calendarGrid.appendChild(dayEl);
+              }
+
+              // Fill remaining cells with next month days
+              const totalCells = calendarGrid.querySelectorAll('.day').length;
+              const cellsNeeded = Math.ceil(totalCells / 7) * 7;
+              for (let i = 1; i <= (cellsNeeded - totalCells); i++) {
+                const dayEl = document.createElement('div');
+                dayEl.className = 'day unavailable';
+                dayEl.textContent = i;
+                calendarGrid.appendChild(dayEl);
+              }
+            }
+
+            function selectDate(dateStr, date) {
+              selectedDate = dateStr;
+              selectedSlot = null;
+
+              renderCalendar();
+              renderTimeSlots(dateStr);
+
+              // Close modal if open
+              closeModal();
+            }
+
+            function renderTimeSlots(dateStr) {
+              const slots = slotsByDate[dateStr] || [];
+              const container = document.getElementById('slots-container');
+
+              if (slots.length === 0) {
+                container.innerHTML = \`
+                  <div class="empty-state">
+                    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.2; margin: 0 auto 20px;">
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <line x1="15" y1="9" x2="9" y2="15"></line>
+                      <line x1="9" y1="9" x2="15" y2="15"></line>
+                    </svg>
+                    <h3>No availability</h3>
+                    <p>There are no available time slots for this date</p>
+                  </div>
+                \`;
+                return;
+              }
+
+              container.innerHTML = \`
+                <div class="slots-header">
+                  <div class="selected-date">\${dateStr}</div>
+                  <div class="slot-count">\${slots.length} available time\${slots.length === 1 ? '' : 's'}</div>
+                </div>
+                <div class="time-slots" id="time-slots"></div>
+              \`;
+
+              const slotsContainer = document.getElementById('time-slots');
+              slots.forEach(slot => {
+                const slotEl = document.createElement('button');
+                slotEl.type = 'button';
+                slotEl.className = 'time-slot';
+                slotEl.textContent = slot.startTime;
+                slotEl.onclick = () => selectTimeSlot(slot);
+                slotsContainer.appendChild(slotEl);
+              });
+            }
+
+            function selectTimeSlot(slot) {
+              selectedSlot = slot;
+
+              // Update UI
+              document.querySelectorAll('.time-slot').forEach(el => el.classList.remove('selected'));
+              event.target.classList.add('selected');
+
+              // Show booking modal
+              openModal(slot);
+            }
+
+            function openModal(slot) {
+              const modal = document.getElementById('modal-backdrop');
+              const subtitle = document.getElementById('modal-subtitle');
+
+              subtitle.textContent = \`\${slot.date} at \${slot.startTime}\`;
+              modal.classList.add('active');
+
+              // Focus first input
+              setTimeout(() => {
+                document.getElementById('name').focus();
+              }, 100);
+
+              // Prevent body scroll
+              document.body.style.overflow = 'hidden';
+            }
+
+            function closeModal() {
+              const modal = document.getElementById('modal-backdrop');
+              modal.classList.remove('active');
+
+              // Reset form
+              document.getElementById('booking-form').reset();
+
+              // Restore body scroll
+              document.body.style.overflow = '';
+            }
+
+            function closeModalOnBackdrop(event) {
+              if (event.target === event.currentTarget) {
+                closeModal();
+              }
+            }
+
+            function cancelBooking() {
+              selectedSlot = null;
+              document.querySelectorAll('.time-slot').forEach(el => el.classList.remove('selected'));
+              closeModal();
+            }
+
+            // ESC key to close modal
+            document.addEventListener('keydown', (e) => {
+              if (e.key === 'Escape') {
+                const modal = document.getElementById('modal-backdrop');
+                if (modal.classList.contains('active')) {
+                  closeModal();
+                }
+              }
+            });
+
+            async function submitBooking(event) {
+              event.preventDefault();
+
+              if (!selectedSlot) {
+                alert('Please select a time slot');
+                return;
+              }
+
+              const submitBtn = document.getElementById('submit-btn');
+              submitBtn.disabled = true;
+              submitBtn.textContent = 'Scheduling...';
+
+              const formData = {
+                username: ${jsString(username)},
+                event: ${jsString(event)},
+                start: selectedSlot.start,
+                end: selectedSlot.end,
+                name: document.getElementById('name').value,
+                email: document.getElementById('email').value,
+                notes: document.getElementById('notes').value,
+              };
+
+              try {
+                const response = await fetch('/api/book', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(formData),
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                  window.location.href = '/booking/confirmed?id=' + result.bookingId;
+                } else {
+                  alert('Booking failed: ' + result.error);
+                  submitBtn.disabled = false;
+                  submitBtn.textContent = 'Schedule Event';
+                }
+              } catch (error) {
+                alert('Network error: ' + error.message);
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Schedule Event';
+              }
+            }
+
+            function previousMonth() {
+              currentMonth.setDate(1); // Set to 1st to avoid month overflow
+              currentMonth.setMonth(currentMonth.getMonth() - 1);
+              renderCalendar();
+            }
+
+            function nextMonth() {
+              currentMonth.setDate(1); // Set to 1st to avoid month overflow
+              currentMonth.setMonth(currentMonth.getMonth() + 1);
+              renderCalendar();
+            }
+          </script>
+        </body>
+      </html>
+    `;
+}

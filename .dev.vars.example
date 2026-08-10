@@ -1,0 +1,9 @@
+# Copy this to .dev.vars and fill in your values
+# Get these from: https://console.cloud.google.com/apis/credentials
+
+GOOGLE_CLIENT_ID=your-client-id-here.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your-client-secret-here
+
+# Your OAuth redirect URI (registered in Google Cloud Console) should be:
+# http://localhost:8787/admin/auth/callback (for local dev)
+# https://your-worker.workers.dev/admin/auth/callback (for production)

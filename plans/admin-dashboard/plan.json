@@ -1,0 +1,99 @@
+{
+  "spec": "spec.md",
+  "language": "typescript",
+  "status": "done",
+  "completion_promise": "ADMIN_DASHBOARD_COMPLETE",
+  "tasks": [
+    {
+      "id": "db-event-types-helpers",
+      "description": "Add event type CRUD functions to src/db.ts: getAllEventTypes(db, userId) returns all event types for owner (active and inactive). getEventTypeById(db, id) returns single event type. updateEventType(db, id, data) updates name, slug, description, duration_minutes, is_active. createEventType(db, data) inserts new event type with generated UUID. All use prepared statements with .bind() for safety.",
+      "depends_on": [],
+      "status": "done",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "Extends existing db.ts file"
+    },
+    {
+      "id": "db-availability-helpers",
+      "description": "Add availability helpers to src/db.ts: replaceAvailabilityRules(db, userId, rules[]) deletes all existing rules for user, then inserts new array of {day_of_week, start_time, end_time}. Use transaction to ensure atomicity. Include deleteAvailabilityRules(db, userId) helper.",
+      "depends_on": [],
+      "status": "done",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "Parallel with event types helpers"
+    },
+    {
+      "id": "session-module",
+      "description": "Create src/session.ts with KV-based session management. Functions: createSession(kv, userId, email) generates UUID session ID, stores {userId, email, expiresAt: now+24hr} in KV with key 'session:{id}', returns sessionId. getSession(kv, sessionId) fetches from KV, returns null if expired/missing. deleteSession(kv, sessionId) removes from KV. Include SESSION_COOKIE_NAME constant '__session'.",
+      "depends_on": [],
+      "status": "done",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "Independent module, can run parallel with DB helpers"
+    },
+    {
+      "id": "admin-middleware",
+      "description": "Create src/admin-middleware.ts exporting requireAdmin(c) middleware. Reads __session cookie, calls getSession(kv, sessionId). If valid, sets c.set('userId', session.userId) and c.set('userEmail', session.email), continues. If invalid/missing, redirects to /admin/auth/start. Uses Hono middleware pattern with next().",
+      "depends_on": ["session-module"],
+      "status": "done",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": null
+    },
+    {
+      "id": "admin-auth-routes",
+      "description": "Add OAuth routes to src/index.ts: GET /admin/auth/start initiates Google OAuth (reuse existing getAuthUrl), stores state in KV, redirects. GET /admin/auth/callback exchanges code for tokens, verifies email matches owner in DB (getUserByUsername), creates session, sets HttpOnly cookie, redirects to /admin. GET /admin/logout deletes session, clears cookie, redirects to /. Include CSRF state validation.",
+      "depends_on": ["session-module", "admin-middleware"],
+      "status": "done",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "Reuses oauth.ts functions"
+    },
+    {
+      "id": "admin-dashboard-page",
+      "description": "Add GET /admin route to src/index.ts with requireAdmin middleware. Shows dashboard landing page with Refined Tech Luxury aesthetic (Fraunces + DM Sans). Navigation links to Event Types and Availability. Shows welcome message with user email. Preview booking page link. Logout button. Match existing booking page design system (emerald green accents, clean SVG icons).",
+      "depends_on": ["admin-middleware"],
+      "status": "done",
+      "type": "page",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "Simple landing page, no complex logic"
+    },
+    {
+      "id": "event-types-ui",
+      "description": "Add event types management to src/index.ts: GET /admin/event-types lists all with requireAdmin middleware. Shows table with name, slug, duration, active status, edit/delete buttons. GET /admin/event-types/new shows form. POST /admin/event-types creates new (calls createEventType). GET /admin/event-types/:id/edit loads form with current values. POST /admin/event-types/:id updates (calls updateEventType). POST /admin/event-types/:id/delete soft deletes (sets is_active=0). Forms validate slug uniqueness, name required, duration > 0. Flash messages for success/errors. Match Refined Tech Luxury aesthetic.",
+      "depends_on": ["db-event-types-helpers", "admin-middleware"],
+      "status": "done",
+      "type": "page",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "Full CRUD interface"
+    },
+    {
+      "id": "availability-ui",
+      "description": "Add availability management to src/index.ts: GET /admin/availability with requireAdmin shows weekly grid (Sun-Sat rows, 15-minute time slots 12am-11:45pm). Loads current rules via getAvailabilityRules, highlights active blocks in grid. JavaScript allows clicking cells to toggle availability, builds rules array. POST /admin/availability receives JSON rules array, calls replaceAvailabilityRules. Validation: end_time > start_time, day_of_week 0-6. Success message on save. Match aesthetic with toggle states using emerald green.",
+      "depends_on": ["db-availability-helpers", "admin-middleware"],
+      "status": "done",
+      "type": "page",
+      "verify": {
+        "command": "npm run build"
+      },
+      "blocked_reason": null,
+      "notes": "Interactive grid UI, parallel with event types"
+    }
+  ]
+}
