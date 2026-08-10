@@ -67,7 +67,7 @@ You need three things:
 ### Step 1: Clone and Install
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/edge-cal
+git clone https://github.com/vectorfrog/edge-cal
 cd edge-cal
 npm install
 ```
