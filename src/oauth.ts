@@ -23,7 +23,7 @@ export function getAuthUrl(clientId: string, redirectUri: string, state?: string
     response_type: 'code',
     scope: SCOPES.join(' '), // Convert array to space-separated string
     access_type: 'offline', // Request refresh token
-    prompt: 'consent', // Force consent screen to always get refresh token
+    prompt: 'select_account consent', // Account chooser + consent screen (consent guarantees a refresh token)
     ...(state && { state }),
   });
 
