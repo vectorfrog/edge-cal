@@ -307,6 +307,26 @@ export async function updateEventType(
   return result.meta.changes > 0;
 }
 
+/**
+ * Permanently delete an event type owned by userId.
+ * Bookings rows cascade (ON DELETE CASCADE, migration 0001). This is
+ * acceptable because the Google Calendar events remain, so Google freeBusy
+ * still blocks those times.
+ * False when the id does not exist or belongs to another user.
+ */
+export async function deleteEventType(
+  db: D1Database,
+  id: string,
+  userId: string
+): Promise<boolean> {
+  const result = await db
+    .prepare('DELETE FROM event_types WHERE id = ? AND user_id = ?')
+    .bind(id, userId)
+    .run();
+
+  return result.meta.changes > 0;
+}
+
 // =============================================================================
 // BOOKING CONFLICT CHECK
 // =============================================================================

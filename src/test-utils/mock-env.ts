@@ -217,6 +217,18 @@ export class MockD1 {
       return [];
     }
 
+    if (sql === 'DELETE FROM event_types WHERE id = ? AND user_id = ?') {
+      const [id, userId] = params;
+      const idx = d.eventTypes.findIndex((e) => e.id === id && e.user_id === userId);
+      if (idx === -1) return [];
+      const [removed] = d.eventTypes.splice(idx, 1);
+      // Mirror ON DELETE CASCADE on bookings.event_type_id
+      const keep = d.bookings.filter((b) => b.event_type_id !== removed.id);
+      d.bookings.length = 0;
+      d.bookings.push(...keep);
+      return [removed as unknown as Row];
+    }
+
     // --- bookings ---
     if (
       sql ===

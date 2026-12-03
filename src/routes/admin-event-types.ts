@@ -13,6 +13,7 @@ import {
   getUserById,
   createEventType,
   updateEventType,
+  deleteEventType,
 } from '../db';
 import { adminDashboard } from '../templates/admin-dashboard';
 import { eventTypesList } from '../templates/event-types-list';
@@ -244,15 +245,12 @@ router.post('/admin/event-types/:id', async (c) => {
   }
 });
 
-// Delete event type (soft delete)
+// Delete event type (permanent; deactivate via the edit form Status select instead)
 router.post('/admin/event-types/:id/delete', async (c) => {
   const id = c.req.param('id');
 
   try {
-    // Soft delete by setting is_active to 0
-    const deleted = await updateEventType(c.env.DB, id, c.get('userId'), {
-      is_active: 0,
-    });
+    const deleted = await deleteEventType(c.env.DB, id, c.get('userId'));
 
     if (!deleted) {
       return c.redirect(`/admin/event-types?error=${encodeURIComponent('Event type not found')}`);

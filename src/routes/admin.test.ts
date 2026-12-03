@@ -10,6 +10,7 @@ import {
   createMockEnv,
   seedUser,
   seedEventType,
+  seedBooking,
   seedSession,
   type MockEnvBundle,
 } from '../test-utils/mock-env';
@@ -275,5 +276,81 @@ describe('public routes and error handlers', () => {
     const body = await res.text();
     expect(body).toContain('Something went wrong');
     expect(body).not.toContain('SECRET_DB_DETAIL');
+  });
+});
+
+describe('event type delete', () => {
+  let sessionId: string;
+
+  beforeEach(async () => {
+    const alice = seedUser(bundle.data, { id: 'user-a', email: 'alice@example.com' });
+    seedUser(bundle.data, { id: 'user-b', email: 'bob@example.com' });
+    seedEventType(bundle.data, { id: 'et-a', user_id: 'user-a', slug: 'intro', name: 'Alice Intro Call' });
+    seedEventType(bundle.data, { id: 'et-a2', user_id: 'user-a', slug: 'other', name: 'Alice Other Call' });
+    seedEventType(bundle.data, { id: 'et-b', user_id: 'user-b', slug: 'secret', name: 'Bob Secret Meeting' });
+    sessionId = await seedSession(bundle.kv, alice.id, alice.email);
+  });
+
+  function del(id: string) {
+    return app.request(
+      `/admin/event-types/${id}/delete`,
+      { method: 'POST', headers: cookieHeader(sessionId) },
+      bundle.env
+    );
+  }
+
+  it('removes the row so it no longer appears in the list', async () => {
+    const res = await del('et-a');
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toContain(
+      encodeURIComponent('Event type deleted successfully')
+    );
+    expect(bundle.data.eventTypes.find((e) => e.id === 'et-a')).toBeUndefined();
+
+    const list = await app.request(
+      '/admin/event-types',
+      { headers: cookieHeader(sessionId) },
+      bundle.env
+    );
+    const body = await list.text();
+    expect(body).not.toContain('Alice Intro Call');
+    expect(body).toContain('Alice Other Call');
+  });
+
+  it("does not delete another owner's event type", async () => {
+    const res = await del('et-b');
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toContain(encodeURIComponent('Event type not found'));
+    expect(bundle.data.eventTypes.find((e) => e.id === 'et-b')).toBeDefined();
+  });
+
+  it('redirects with not found for an unknown id', async () => {
+    const res = await del('nope');
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toContain(encodeURIComponent('Event type not found'));
+    expect(bundle.data.eventTypes).toHaveLength(3);
+  });
+
+  it('cascades to bookings of the deleted type only', async () => {
+    seedBooking(bundle.data, { id: 'bk-1', user_id: 'user-a', event_type_id: 'et-a' });
+    seedBooking(bundle.data, { id: 'bk-2', user_id: 'user-a', event_type_id: 'et-a2' });
+
+    await del('et-a');
+
+    expect(bundle.data.bookings.map((b) => b.id)).toEqual(['bk-2']);
+  });
+
+  it('shows the permanent-delete confirm text without breaking the attribute', async () => {
+    const list = await app.request(
+      '/admin/event-types',
+      { headers: cookieHeader(sessionId) },
+      bundle.env
+    );
+    expect(await list.text()).toContain(
+      "confirm('Delete this event type permanently? Its booking records are also removed.')"
+    );
   });
 });

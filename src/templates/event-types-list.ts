@@ -322,7 +322,7 @@ export function eventTypesList(params: {
                           <div class="action-buttons">
                             <a href="/admin/event-types/${escapeHtml(et.id)}/edit" class="btn btn-secondary btn-small">Edit</a>
                             <form method="POST" action="/admin/event-types/${escapeHtml(et.id)}/delete" style="display: inline;">
-                              <button type="submit" class="btn btn-danger btn-small" onclick="return confirm('Are you sure?')">Delete</button>
+                              <button type="submit" class="btn btn-danger btn-small" onclick="return confirm('Delete this event type permanently? Its booking records are also removed.')">Delete</button>
                             </form>
                           </div>
                         </td>
