@@ -50,9 +50,9 @@ connect now happens only through admin login.
 - **availability.ts**: `calculateAvailableSlots(busy, rules, duration, daysAhead, timezone)`
   — all date math in the owner's IANA tz via Intl helpers (`getZonedParts`,
   `zonedTimeToUtc`, DST-safe); 30-min stride; `DEFAULT_AVAILABILITY` Mon–Fri 9–5 fallback.
-- **slot-limiting.ts**: `applySlotLimits(slots, busy, config, now, timezone, rng?)` —
-  days-forward → busiest/evenly-distributed day selection → spec-compliant cluster
-  near bookings / preferred-window (10am–2pm) per-day capping; injectable rng for tests.
+- **slot-limiting.ts**: `applySlotLimits(slots, busy, config, now, timezone)` —
+  days-forward → busiest/evenly-distributed day selection → even-spread
+  per-day capping (deterministic, no rng).
 - **db.ts**: prepared statements only. Owner-scoped `getEventTypeById`/`updateEventType`
   (returns false on zero rows → routes surface not-found); `hasBookingConflict(db,
   userId, start, end)`; `replaceAvailabilityRules` via `db.batch()`. Retained for

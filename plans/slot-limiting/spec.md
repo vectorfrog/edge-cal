@@ -1,4 +1,4 @@
-# Slot Limiting with Cluster-Based Batching Spec
+# Slot Limiting Spec
 
 > Status: Approved
 > Created: 2025-01-30
@@ -8,7 +8,7 @@
 - Add `max_slots_per_day` field to event types for premium positioning
 - Add `days_forward_limit` to control rolling availability window
 - Add `max_days_per_week` to limit which days appear available (cluster around busy days)
-- Intelligently select which slots to display using cluster-based batching
+- Select which slots to display per day with an even spread (changed from cluster-based batching on 2026-12-03)
 - Show slots near existing calendar bookings to create authentic "busy professional" appearance
 - Integrate settings into existing admin event type edit form
 
@@ -57,11 +57,14 @@ ALTER TABLE event_types ADD COLUMN max_days_per_week INTEGER DEFAULT NULL;
 
 **Step 3: Apply max_slots_per_day limit** (if set)
 
-- For each remaining day with slots:
-  - Check Google Calendar for existing bookings that day
-  - If bookings exist: prioritize slots within 2 hours of existing events
-  - If no bookings: use preferred time window (10am-2pm default)
-  - Truncate to `max_slots_per_day` slots
+- **Owner decision 2026-12-03:** changed from cluster-based selection (near bookings or in the 10am-2pm window, random sampling) to an even spread.
+- For each remaining day with more slots than `max_slots_per_day`:
+  - Sort the day's slots by start time
+  - Keep exactly `max_slots_per_day` slots at indices `round(i * (n-1) / (m-1))`, so the first and last slots stay (n = slots, m = limit)
+  - If m = 1, keep the middle slot
+  - Prefer picks that do not overlap when enough non-overlapping slots exist
+- Days with `max_slots_per_day` or fewer slots keep all slots
+- The result is deterministic and ignores existing bookings
 
 **Step 4: Return limited slot array**
 
@@ -147,9 +150,8 @@ ALTER TABLE event_types ADD COLUMN max_days_per_week INTEGER DEFAULT NULL;
 ### Edge Cases
 
 - **Fewer slots than limit**: If only 2 slots available and max=5, show 2 (no padding)
-- **Multiple existing bookings same day**: Cluster around the booking closest to midday
-- **All-day events**: Treat as no anchor, use preferred time window
-- **max_slots_per_day = 1**: Show single slot nearest to existing booking or noon
+- **Existing bookings / all-day events**: Do not affect `max_slots_per_day` selection (even spread only)
+- **max_slots_per_day = 1**: Show the middle slot of the day
 - **More busy days than max_days_per_week**: Show N busiest days (most bookings per day)
 - **No bookings entire week + max_days_per_week = 3**: Evenly distribute (Mon/Wed/Fri)
 - **Week boundary edge**: If days_forward_limit spans 2 weeks, apply max_days_per_week to each week independently

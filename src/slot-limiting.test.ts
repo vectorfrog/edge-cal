@@ -48,17 +48,6 @@ const denverHour = (s: AvailableSlot): number =>
 const denverDay = (s: AvailableSlot): number =>
   getZonedParts(new Date(s.start), TZ).day;
 
-/** Deterministic seeded PRNG (mulberry32). */
-function mulberry32(seed: number): () => number {
-  return () => {
-    seed |= 0;
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const config = (overrides: Partial<SlotLimitConfig> = {}): SlotLimitConfig => ({
   days_forward_limit: 14,
   max_days_per_week: null,
@@ -297,188 +286,104 @@ describe('applySlotLimits', () => {
     });
   });
 
-  describe('Step 3: max_slots_per_day with bookings', () => {
+  describe('Step 3: max_slots_per_day even spread', () => {
     const currentDate = new Date('2026-02-03T14:00:00Z'); // Tue Feb 3, 07:00 MST
 
-    it('keeps only slots within 2 hours of the existing booking (seeded rng)', () => {
-      const slots = [
-        slot(mst('2026-02-03', '09:00')), // 5h before booking - outside cluster
-        slot(mst('2026-02-03', '10:00')), // 4h before - outside
-        slot(mst('2026-02-03', '11:00')), // 3h before - outside
-        slot(mst('2026-02-03', '12:00')), // 2h before - in cluster
-        slot(mst('2026-02-03', '13:00')), // 1h before - in cluster
-        slot(mst('2026-02-03', '15:30')), // 30m after - in cluster
-        slot(mst('2026-02-03', '16:00')), // 1h after - in cluster
-        slot(mst('2026-02-03', '17:00')), // 2h after - in cluster
-      ];
+    /** n half-hour slots on one day starting 08:00 MST. */
+    const halfHourSlots = (date: string, n: number, duration = 30): AvailableSlot[] =>
+      Array.from({ length: n }, (_, i) => {
+        const mins = 8 * 60 + i * 30;
+        const hh = String(Math.floor(mins / 60)).padStart(2, '0');
+        const mm = String(mins % 60).padStart(2, '0');
+        return slot(mst(date, `${hh}:${mm}`), duration);
+      });
 
-      const busySlots = [busy(mst('2026-02-03', '14:00'), mst('2026-02-03', '15:00'))];
-
+    it('13 slots, limit 5: first, last, and 3 evenly spaced between', () => {
+      const slots = halfHourSlots('2026-02-03', 13);
       const result = applySlotLimits(
-        slots,
-        busySlots,
-        config({ max_slots_per_day: 3 }),
-        currentDate,
-        TZ,
-        mulberry32(42)
+        slots, [], config({ max_slots_per_day: 5 }), currentDate, TZ
       );
-
-      expect(result.length).toBe(3);
-      // Every pick is within 2 hours of the 2pm-3pm booking (12:00-17:00 starts)
-      for (const s of result) {
-        expect(denverHour(s)).toBeGreaterThanOrEqual(12);
-        expect(denverHour(s)).toBeLessThanOrEqual(17);
-      }
-
-      // Deterministic under the same seed
-      const again = applySlotLimits(
-        slots,
-        busySlots,
-        config({ max_slots_per_day: 3 }),
-        currentDate,
-        TZ,
-        mulberry32(42)
-      );
-      expect(starts(again)).toEqual(starts(result));
+      // indices 0, 3, 6, 9, 12
+      expect(starts(result)).toEqual([0, 3, 6, 9, 12].map((i) => slots[i].start));
     });
 
-    it('max_slots_per_day = 1 picks the slot nearest the booking', () => {
-      const slots = [
-        slot(mst('2026-02-03', '09:00')),
-        slot(mst('2026-02-03', '11:00')),
-        slot(mst('2026-02-03', '12:00')), // 2h before booking start
-        slot(mst('2026-02-03', '15:30')), // 30m after booking end - nearest
-      ];
-
-      const busySlots = [busy(mst('2026-02-03', '14:00'), mst('2026-02-03', '15:00'))];
-
+    it('keeps all slots when n <= limit', () => {
+      const slots = halfHourSlots('2026-02-03', 4);
       const result = applySlotLimits(
-        slots,
-        busySlots,
-        config({ max_slots_per_day: 1 }),
-        currentDate,
-        TZ
+        slots, [], config({ max_slots_per_day: 4 }), currentDate, TZ
       );
-
-      expect(starts(result)).toEqual([iso(mst('2026-02-03', '15:30'))]);
+      expect(starts(result)).toEqual(starts(slots));
     });
 
-    it('clusters around the booking closest to midday when multiple bookings exist', () => {
-      const slots = [
-        slot(mst('2026-02-03', '09:00')),
-        slot(mst('2026-02-03', '10:00')), // near morning booking only
-        slot(mst('2026-02-03', '11:00')), // within 2h of 13:00 booking
-        slot(mst('2026-02-03', '12:00')), // within 2h
-        slot(mst('2026-02-03', '14:00')), // within 2h
-        slot(mst('2026-02-03', '15:00')), // within 2h (edge: 1.5h after end)
-        slot(mst('2026-02-03', '17:00')), // outside
-      ];
-
-      const busySlots = [
-        busy(mst('2026-02-03', '09:30'), mst('2026-02-03', '10:00')), // morning
-        busy(mst('2026-02-03', '13:00'), mst('2026-02-03', '13:30')), // near midday -> anchor
-      ];
-
+    it('limit 1 picks the middle slot', () => {
+      const slots = halfHourSlots('2026-02-03', 5);
       const result = applySlotLimits(
-        slots,
-        busySlots,
-        config({ max_slots_per_day: 3 }),
-        currentDate,
-        TZ,
-        mulberry32(7)
+        slots, [], config({ max_slots_per_day: 1 }), currentDate, TZ
       );
+      expect(starts(result)).toEqual([slots[2].start]);
+    });
 
-      expect(result.length).toBe(3);
-      // All picks within 2h of the 13:00-13:30 booking (starts 11:00-15:30)
-      for (const s of result) {
-        expect(denverHour(s)).toBeGreaterThanOrEqual(11);
-        expect(denverHour(s)).toBeLessThanOrEqual(15);
+    it('returns exactly min(n, limit) unique slots, sorted, for many sizes', () => {
+      for (let n = 1; n <= 24; n++) {
+        for (let limit = 1; limit <= 20; limit++) {
+          const slots = halfHourSlots('2026-02-03', n);
+          // Shuffle input order to prove the output is sorted
+          const shuffled = [...slots].reverse();
+          const result = applySlotLimits(
+            shuffled, [], config({ max_slots_per_day: limit }), currentDate, TZ
+          );
+          expect(result.length).toBe(Math.min(n, limit));
+          expect(new Set(starts(result)).size).toBe(result.length);
+          const times = result.map((s) => new Date(s.start).getTime());
+          expect(times).toEqual([...times].sort((a, b) => a - b));
+        }
       }
     });
-  });
 
-  describe('Step 3: max_slots_per_day without bookings', () => {
-    const currentDate = new Date('2026-02-03T14:00:00Z');
-
-    it('selects from the 10am-2pm preferred window (seeded rng)', () => {
-      const slots = [
-        slot(mst('2026-02-03', '09:00')),
-        slot(mst('2026-02-03', '10:00')), // in window
-        slot(mst('2026-02-03', '11:00')), // in window
-        slot(mst('2026-02-03', '12:00')), // in window
-        slot(mst('2026-02-03', '13:00')), // in window
-        slot(mst('2026-02-03', '14:00')),
-        slot(mst('2026-02-03', '15:00')),
-        slot(mst('2026-02-03', '16:00')),
-      ];
-
-      const result = applySlotLimits(
-        slots,
-        [],
-        config({ max_slots_per_day: 2 }),
-        currentDate,
-        TZ,
-        mulberry32(1)
-      );
-
-      expect(result.length).toBe(2);
-      for (const s of result) {
-        expect(denverHour(s)).toBeGreaterThanOrEqual(10);
-        expect(denverHour(s)).toBeLessThan(14);
-      }
-
-      const again = applySlotLimits(
-        slots,
-        [],
-        config({ max_slots_per_day: 2 }),
-        currentDate,
-        TZ,
-        mulberry32(1)
-      );
-      expect(starts(again)).toEqual(starts(result));
+    it('is deterministic across calls and ignores existing bookings', () => {
+      const slots = halfHourSlots('2026-02-03', 13);
+      const busySlots = [busy(mst('2026-02-03', '11:00'), mst('2026-02-03', '11:30'))];
+      const a = applySlotLimits(slots, busySlots, config({ max_slots_per_day: 5 }), currentDate, TZ);
+      const b = applySlotLimits(slots, [], config({ max_slots_per_day: 5 }), currentDate, TZ);
+      expect(starts(a)).toEqual(starts(b));
     });
 
-    it('max_slots_per_day = 1 picks the slot nearest noon', () => {
-      const slots = [
-        slot(mst('2026-02-03', '09:00')),
-        slot(mst('2026-02-03', '11:00')), // 1h from noon
-        slot(mst('2026-02-03', '12:30')), // 30m from noon - nearest
-        slot(mst('2026-02-03', '16:00')),
-      ];
-
+    it('spreads each day independently across multiple days', () => {
+      const day1 = halfHourSlots('2026-02-03', 9);
+      const day2 = halfHourSlots('2026-02-04', 7);
       const result = applySlotLimits(
-        slots,
-        [],
-        config({ max_slots_per_day: 1 }),
-        currentDate,
-        TZ
+        [...day2, ...day1], [], config({ max_slots_per_day: 3 }), currentDate, TZ
       );
-
-      expect(starts(result)).toEqual([iso(mst('2026-02-03', '12:30'))]);
-    });
-
-    it('tops up with nearest-to-noon slots when the window has too few', () => {
-      const slots = [
-        slot(mst('2026-02-03', '08:00')), // 4h from noon
-        slot(mst('2026-02-03', '09:00')), // 3h from noon
-        slot(mst('2026-02-03', '12:00')), // only in-window slot
-        slot(mst('2026-02-03', '16:00')), // 4h from noon
-      ];
-
-      const result = applySlotLimits(
-        slots,
-        [],
-        config({ max_slots_per_day: 3 }),
-        currentDate,
-        TZ
-      );
-
-      // 12:00 (window) + 09:00 (nearest) + 08:00 (tie with 16:00, earlier wins)
       expect(starts(result)).toEqual([
-        iso(mst('2026-02-03', '08:00')),
-        iso(mst('2026-02-03', '09:00')),
-        iso(mst('2026-02-03', '12:00')),
+        day1[0].start, day1[4].start, day1[8].start,
+        day2[0].start, day2[3].start, day2[6].start,
       ]);
+    });
+
+    it('avoids overlapping picks when enough non-overlapping slots exist', () => {
+      // 60-min slots. Plain spread of 4 over 5 slots is 08:00, 08:30, 12:00,
+      // 14:00, and 08:00/08:30 overlap. The non-overlapping chain has 4 slots.
+      const slots = [
+        slot(mst('2026-02-03', '08:00'), 60),
+        slot(mst('2026-02-03', '08:30'), 60),
+        slot(mst('2026-02-03', '10:00'), 60),
+        slot(mst('2026-02-03', '12:00'), 60),
+        slot(mst('2026-02-03', '14:00'), 60),
+      ];
+      const result = applySlotLimits(
+        slots, [], config({ max_slots_per_day: 4 }), currentDate, TZ
+      );
+      expect(starts(result)).toEqual([
+        slots[0].start, slots[2].start, slots[3].start, slots[4].start,
+      ]);
+    });
+
+    it('falls back to the plain spread when no non-overlapping set is big enough', () => {
+      const slots = halfHourSlots('2026-02-03', 6, 120);
+      const result = applySlotLimits(
+        slots, [], config({ max_slots_per_day: 4 }), currentDate, TZ
+      );
+      expect(result.length).toBe(4);
     });
 
     it('groups days in the owner timezone, not UTC days', () => {
@@ -490,18 +395,13 @@ describe('applySlotLimits', () => {
       ];
 
       const result = applySlotLimits(
-        slots,
-        [],
-        config({ max_slots_per_day: 2 }),
-        currentDate,
-        TZ
+        slots, [], config({ max_slots_per_day: 2 }), currentDate, TZ
       );
 
-      // One owner-tz day, so the limit applies to all three slots.
-      // No window slots -> deterministic nearest-to-noon fill: 15:00, 16:00.
+      // One owner-tz day, so the limit applies to all three: first and last.
       expect(starts(result)).toEqual([
         iso(mst('2026-02-03', '15:00')),
-        iso(mst('2026-02-03', '16:00')),
+        iso(mst('2026-02-03', '23:30')),
       ]);
     });
   });
@@ -536,38 +436,6 @@ describe('applySlotLimits', () => {
       );
 
       expect(result).toEqual([]);
-    });
-
-    it('treats all-day events (owner-tz midnight to midnight) as no anchor', () => {
-      const slots = [
-        slot(mst('2026-02-03', '09:00')),
-        slot(mst('2026-02-03', '10:00')),
-        slot(mst('2026-02-03', '11:00')),
-        slot(mst('2026-02-03', '12:00')),
-        slot(mst('2026-02-03', '13:00')),
-        slot(mst('2026-02-03', '16:00')),
-      ];
-
-      const busySlots = [
-        // All-day event: Denver midnight to next Denver midnight
-        busy(mst('2026-02-03', '00:00'), mst('2026-02-04', '00:00')),
-      ];
-
-      const result = applySlotLimits(
-        slots,
-        busySlots,
-        config({ max_slots_per_day: 2 }),
-        currentDate,
-        TZ,
-        mulberry32(3)
-      );
-
-      expect(result.length).toBe(2);
-      // Falls back to the 10am-2pm preferred window
-      for (const s of result) {
-        expect(denverHour(s)).toBeGreaterThanOrEqual(10);
-        expect(denverHour(s)).toBeLessThan(14);
-      }
     });
 
     it('applies all three limits together (full premium setup)', () => {
@@ -607,7 +475,7 @@ describe('applySlotLimits', () => {
         max_slots_per_day: 2,
       };
 
-      const result = applySlotLimits(slots, busySlots, premium, monday, TZ, mulberry32(9));
+      const result = applySlotLimits(slots, busySlots, premium, monday, TZ);
 
       // 3 days x 2 slots
       expect(result.length).toBe(6);

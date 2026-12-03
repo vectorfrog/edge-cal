@@ -11,7 +11,7 @@ credentials via `wrangler.toml`, `.dev.vars`, and `wrangler secret`.
 - **Database**: D1 (SQLite) — durable data, refresh tokens
 - **Cache**: KV — access tokens (1hr TTL), admin sessions (24h), OAuth CSRF state (10min)
 - **APIs**: Google Calendar (freeBusy, event creation with attendee invites)
-- **Tests**: Vitest — 81 tests (unit + route-level with mocked D1/KV); CI via GitHub Actions
+- **Tests**: Vitest — 94 tests (unit + route-level with mocked D1/KV); CI via GitHub Actions
 - **Frontend**: Vanilla HTML/CSS/JS embedded in template literals — no build step
 - **Design**: Refined Tech Luxury aesthetic (Fraunces + DM Sans, emerald accents)
 
@@ -33,7 +33,7 @@ src/
 │                          #   admin-dashboard, event-types-list, event-type-form, availability-grid)
 ├── test-utils/mock-env.ts # In-memory KV/D1 mocks (D1 mock pattern-matches known SQL, throws on unknown)
 ├── availability.ts        # Timezone-aware slot generation (Intl-based, owner's IANA tz) + tests
-├── slot-limiting.ts       # applySlotLimits: days-forward / days-per-week / cluster-based slots-per-day
+├── slot-limiting.ts       # applySlotLimits: days-forward / days-per-week / even-spread slots-per-day
 ├── oauth.ts               # Auth URL, token exchange/refresh, hybrid KV+D1 storage
 ├── calendar.ts            # freeBusy, calendar list, event creation (?sendUpdates=all)
 ├── db.ts                  # All D1 queries (prepared statements; hasBookingConflict for double-booking)
@@ -48,7 +48,7 @@ migrations/                # 0001 schema (6 tables) · 0002 seed · 0003 slot li
 
 ```bash
 npm run dev        # wrangler dev (localhost; session cookie auto-relaxes Secure)
-npm test           # vitest run (81 tests) — run after every change
+npm test           # vitest run (94 tests) — run after every change
 npm run typecheck  # tsc --noEmit
 npm run deploy     # wrangler deploy
 npx wrangler d1 execute gcal-scheduler --file=./migrations/FILE.sql --local   # --remote for prod
@@ -76,7 +76,7 @@ npx wrangler d1 execute gcal-scheduler --file=./migrations/FILE.sql --local   # 
 **Working**: public booking page, timezone-correct availability, server-validated
 booking with conflict check, Google Calendar event + invite email on booking, admin
 dashboard (event-type CRUD, availability editor), spec-compliant slot limiting
-(cluster-based), OAuth admin login, 81-test suite + CI.
+(even-spread), OAuth admin login, 94-test suite + CI.
 
 **Planned**: booking cancellation flow (`cancelBooking()` in db.ts, no route yet),
 Gmail-based confirmation emails (scope intentionally NOT requested until built),

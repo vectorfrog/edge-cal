@@ -1,17 +1,17 @@
 /**
- * Slot limiting with cluster-based batching (plans/slot-limiting/spec.md)
+ * Slot limiting with even-spread slot selection (plans/slot-limiting/spec.md)
  *
  * Applies intelligent slot reduction based on:
  * - days_forward_limit: rolling availability window (owner-timezone days)
  * - max_days_per_week: limit which days appear, prioritizing days that already
  *   have Google Calendar bookings (busiest first), evenly distributed otherwise
- * - max_slots_per_day: limit slots per day, clustered within 2 hours of the
- *   existing booking closest to midday, or in the 10am-2pm preferred window
- *   when the day has no (timed) bookings
+ * - max_slots_per_day: limit slots per day, spread evenly across the day's
+ *   sorted slots (first, last, and evenly spaced between). Owner changed this
+ *   from cluster-based selection on 2026-12-03.
  *
- * All day-granular decisions (day keys, week grouping, days-forward boundary,
- * preferred windows) are made in the calendar OWNER's IANA timezone, not the
- * runtime-local timezone (Workers run in UTC).
+ * All day-granular decisions (day keys, week grouping, days-forward boundary)
+ * are made in the calendar OWNER's IANA timezone, not the runtime-local
+ * timezone (Workers run in UTC).
  */
 
 import type { AvailableSlot, BusySlot } from './availability';
@@ -23,11 +23,6 @@ export interface SlotLimitConfig {
   max_slots_per_day: number | null; // 1-20 or null
 }
 
-const HOUR_MS = 60 * 60 * 1000;
-const CLUSTER_RADIUS_MS = 2 * HOUR_MS; // "within 2 hours of existing events"
-const PREFERRED_WINDOW_START_HOUR = 10; // 10am owner time
-const PREFERRED_WINDOW_END_HOUR = 14; // 2pm owner time (exclusive)
-
 /**
  * Apply slot limiting algorithm
  *
@@ -38,16 +33,13 @@ const PREFERRED_WINDOW_END_HOUR = 14; // 2pm owner time (exclusive)
  *
  * @param timezone IANA timezone of the calendar owner (default 'UTC' preserves
  *   legacy call sites until routes pass users.timezone).
- * @param rng Uniform [0,1) random source. Injectable so tests can seed the
- *   within-cluster slot sampling deterministically. Defaults to Math.random.
  */
 export function applySlotLimits(
   availableSlots: AvailableSlot[],
   busySlots: BusySlot[],
   config: SlotLimitConfig,
   currentDate: Date,
-  timezone: string = 'UTC',
-  rng: () => number = Math.random
+  timezone: string = 'UTC'
 ): AvailableSlot[] {
   if (availableSlots.length === 0) {
     return [];
@@ -75,10 +67,8 @@ export function applySlotLimits(
   if (config.max_slots_per_day !== null) {
     filteredSlots = filterByMaxSlotsPerDay(
       filteredSlots,
-      busySlots,
       config.max_slots_per_day,
-      timezone,
-      rng
+      timezone
     );
   }
 
@@ -181,122 +171,78 @@ function filterByMaxDaysPerWeek(
 /**
  * Step 3: Apply max_slots_per_day limit
  *
- * For each owner-timezone day with more slots than the limit:
- * - Timed bookings exist: anchor on the booking closest to midday and keep
- *   slots within 2 hours of it (sampled via rng when the cluster is larger
- *   than the limit; topped up with the nearest remaining slots when smaller).
- * - No timed bookings (or only all-day events): same selection anchored on
- *   the 10am-2pm preferred window / noon.
- * - max_slots_per_day = 1: deterministically the single slot nearest the
- *   anchor booking or noon (spec edge case).
+ * For each owner-timezone day with more slots than the limit, keep exactly
+ * `max` slots spread evenly across that day's slots sorted by start time.
+ * Output is deterministic, so the page shows the same slots on every refresh.
  */
 function filterByMaxSlotsPerDay(
   slots: AvailableSlot[],
-  busySlots: BusySlot[],
   maxSlotsPerDay: number,
-  timezone: string,
-  rng: () => number
+  timezone: string
 ): AvailableSlot[] {
   const dayGroups = groupSlotsByDay(slots, timezone);
   const selectedSlots: AvailableSlot[] = [];
 
-  for (const [dayKey, daySlots] of dayGroups) {
-    if (daySlots.length <= maxSlotsPerDay) {
-      selectedSlots.push(...daySlots);
-      continue;
-    }
-
-    const dayBookings = getTimedBookingsOnDay(dayKey, busySlots, timezone);
-    const [year, month, day] = dayKey.split('-').map(Number);
-    const noonMs = zonedTimeToUtc(year, month, day, 12, 0, timezone).getTime();
-
-    let limitedSlots: AvailableSlot[];
-
-    if (dayBookings.length > 0) {
-      // Anchor: booking whose midpoint is closest to midday (owner tz)
-      const anchor = dayBookings.reduce((best, booking) =>
-        bookingDistanceToNoon(booking, noonMs) < bookingDistanceToNoon(best, noonMs)
-          ? booking
-          : best
-      );
-      const anchorStart = new Date(anchor.start).getTime();
-      const anchorEnd = new Date(anchor.end).getTime();
-      const distance = (slot: AvailableSlot): number => {
-        const t = new Date(slot.start).getTime();
-        if (t < anchorStart) return anchorStart - t;
-        if (t > anchorEnd) return t - anchorEnd;
-        return 0;
-      };
-      limitedSlots = selectClusteredSlots(
-        daySlots,
-        (slot) => distance(slot) <= CLUSTER_RADIUS_MS,
-        distance,
-        maxSlotsPerDay,
-        rng
-      );
-    } else {
-      // Preferred window 10am-2pm (owner tz), anchored on noon
-      const distance = (slot: AvailableSlot): number =>
-        Math.abs(new Date(slot.start).getTime() - noonMs);
-      const inPreferredWindow = (slot: AvailableSlot): boolean => {
-        const { hour } = getZonedParts(new Date(slot.start), timezone);
-        return hour >= PREFERRED_WINDOW_START_HOUR && hour < PREFERRED_WINDOW_END_HOUR;
-      };
-      limitedSlots = selectClusteredSlots(
-        daySlots,
-        inPreferredWindow,
-        distance,
-        maxSlotsPerDay,
-        rng
-      );
-    }
-
-    selectedSlots.push(...limitedSlots);
+  for (const daySlots of dayGroups.values()) {
+    selectedSlots.push(...selectSpreadSlots(daySlots, maxSlotsPerDay));
   }
 
   return selectedSlots;
 }
 
 /**
- * Pick up to maxSlots slots for one day.
- * - maxSlots = 1: the slot nearest the anchor (deterministic, per spec)
- * - cluster larger than maxSlots: random sample within the cluster (rng seam)
- * - cluster smaller than maxSlots: whole cluster + nearest remaining slots
+ * Pick min(n, max) slots spread evenly over one day's slots.
+ * Indices follow i * (n-1)/(m-1), rounded. max = 1 picks the middle slot.
+ *
+ * Overlap choice: slots longer than the 30-min stride can overlap. If the
+ * plain spread has an overlap, spread over a greedy earliest-first chain of
+ * non-overlapping slots instead, but only when that chain has enough slots.
+ * Otherwise keep the plain spread, so the count is always min(n, max).
  */
-function selectClusteredSlots(
-  daySlots: AvailableSlot[],
-  isInCluster: (slot: AvailableSlot) => boolean,
-  distance: (slot: AvailableSlot) => number,
-  maxSlots: number,
-  rng: () => number
-): AvailableSlot[] {
-  const byDistance = [...daySlots].sort(
-    (a, b) =>
-      distance(a) - distance(b) ||
-      new Date(a.start).getTime() - new Date(b.start).getTime()
+function selectSpreadSlots(daySlots: AvailableSlot[], max: number): AvailableSlot[] {
+  const sorted = [...daySlots].sort(
+    (a, b) => new Date(a.start).getTime() - new Date(b.start).getTime()
   );
-
-  if (maxSlots === 1) {
-    return [byDistance[0]];
+  if (sorted.length <= max) {
+    return sorted;
   }
 
-  const cluster = daySlots.filter(isInCluster);
-  if (cluster.length >= maxSlots) {
-    return randomSample(cluster, maxSlots, rng);
+  const plain = spreadByIndex(sorted, max);
+  if (!hasOverlap(plain)) {
+    return plain;
   }
 
-  const fill = byDistance
-    .filter((slot) => !cluster.includes(slot))
-    .slice(0, maxSlots - cluster.length);
-  return [...cluster, ...fill];
+  const chain: AvailableSlot[] = [];
+  for (const candidate of sorted) {
+    const last = chain[chain.length - 1];
+    if (!last || new Date(candidate.start).getTime() >= new Date(last.end).getTime()) {
+      chain.push(candidate);
+    }
+  }
+  return chain.length >= max ? spreadByIndex(chain, max) : plain;
 }
 
 /**
- * Distance from a booking's midpoint to owner-timezone noon.
+ * Pick `count` unique, evenly spaced items from a sorted array (count < length).
+ * When count >= 2, the spacing (n-1)/(count-1) is at least 1 because
+ * count < n, so rounded indices never collide.
  */
-function bookingDistanceToNoon(booking: BusySlot, noonMs: number): number {
-  const mid = (new Date(booking.start).getTime() + new Date(booking.end).getTime()) / 2;
-  return Math.abs(mid - noonMs);
+function spreadByIndex<T>(items: T[], count: number): T[] {
+  if (count === 1) {
+    return [items[Math.floor((items.length - 1) / 2)]];
+  }
+  const picked: T[] = [];
+  for (let i = 0; i < count; i++) {
+    picked.push(items[Math.round((i * (items.length - 1)) / (count - 1))]);
+  }
+  return picked;
+}
+
+/** True if any slot starts before the previous slot ends (input is sorted). */
+function hasOverlap(sorted: AvailableSlot[]): boolean {
+  return sorted.some(
+    (s, i) => i > 0 && new Date(s.start).getTime() < new Date(sorted[i - 1].end).getTime()
+  );
 }
 
 /**
@@ -379,38 +325,6 @@ function countBookingsOnDay(
 }
 
 /**
- * Timed bookings overlapping an owner-timezone day.
- * All-day events (owner-tz midnight to midnight) are excluded: the spec says
- * to treat them as no anchor and fall back to the preferred time window.
- */
-function getTimedBookingsOnDay(
-  dayKey: string,
-  busySlots: BusySlot[],
-  timezone: string
-): BusySlot[] {
-  const bounds = zonedDayBounds(dayKey, timezone);
-
-  return busySlots.filter((busy) => {
-    const busyStartDate = new Date(busy.start);
-    const busyEndDate = new Date(busy.end);
-
-    // Filter out all-day events (midnight-to-midnight in owner tz)
-    const startParts = getZonedParts(busyStartDate, timezone);
-    const endParts = getZonedParts(busyEndDate, timezone);
-    if (
-      startParts.hour === 0 &&
-      startParts.minute === 0 &&
-      endParts.hour === 0 &&
-      endParts.minute === 0
-    ) {
-      return false;
-    }
-
-    return busyStartDate.getTime() < bounds.end && busyEndDate.getTime() > bounds.start;
-  });
-}
-
-/**
  * Select evenly distributed days.
  * E.g. for 3 days from Mon-Fri: select Mon, Wed, Fri.
  */
@@ -433,26 +347,4 @@ function selectEvenlyDistributedDays(allDays: string[], maxDays: number): string
   }
 
   return Array.from(selected);
-}
-
-/**
- * Randomly sample N items from an array using the provided rng.
- * Uses Fisher-Yates shuffle (partial) for uniform distribution.
- */
-function randomSample<T>(array: T[], count: number, rng: () => number): T[] {
-  if (array.length <= count) {
-    return array;
-  }
-
-  // Create a copy to avoid mutating the original
-  const shuffled = [...array];
-
-  // Fisher-Yates shuffle (partial - only shuffle first N elements)
-  for (let i = 0; i < count; i++) {
-    const j = i + Math.floor(rng() * (shuffled.length - i));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-
-  // Return first N elements (which are now random)
-  return shuffled.slice(0, count);
 }

@@ -104,7 +104,7 @@ calculateAvailableSlots(
 5. Return remaining slots
 
 The booking page then runs `applySlotLimits()` (slot-limiting.ts) on the result:
-days-forward filter → max-days-per-week selection → cluster-based per-day capping.
+days-forward filter → max-days-per-week selection → even-spread per-day capping.
 This limits what is *displayed*; `POST /api/book` independently re-validates the
 submitted slot against the FULL recomputed valid set (pre-limiter) plus a booking
 conflict check — see routes/booking.ts and knowledge/architecture.md.
