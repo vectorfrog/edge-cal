@@ -321,6 +321,36 @@ The simplest approach. Paste this wherever you want the booking widget:
 ></iframe>
 ```
 
+### Track bookings on your site
+
+When a guest books inside the iframe, the booking page sends one message to the page that embeds it, then moves to the confirmation page. Your site records the conversion in its own analytics, so Edge-Cal needs no analytics keys and works on any number of sites.
+
+The message has no guest name, email or notes:
+
+```js
+{
+  type: 'edge-cal:booked',
+  version: 1,
+  username: 'yourname',
+  event: 'meeting',            // the event type slug
+  start: '2026-12-10T16:00:00.000Z',
+  end: '2026-12-10T16:30:00.000Z',
+  durationMinutes: 30
+}
+```
+
+Listen for it, and check the origin so that no other frame can fake a booking:
+
+```js
+window.addEventListener('message', (e) => {
+  if (e.origin !== 'https://edge-cal.your-subdomain.workers.dev') return;
+  if (e.data?.type !== 'edge-cal:booked') return;
+  posthog.capture('call_booked', { event: e.data.event, duration_minutes: e.data.durationMinutes });
+});
+```
+
+The message fires only inside an iframe. A guest who books on the plain link sends nothing.
+
 ### Link
 
 Just link to your booking page:
