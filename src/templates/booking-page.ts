@@ -957,6 +957,27 @@ export function bookingPage(params: {
               }
             });
 
+            // Tell the page that embeds this iframe that a booking succeeded.
+            // Each site records the conversion in its own analytics, so Edge-Cal
+            // holds no per-site keys. The message has no name, email or notes,
+            // so any origin can receive it.
+            function notifyParent(slot) {
+              if (window.parent === window) return;
+              try {
+                window.parent.postMessage({
+                  type: 'edge-cal:booked',
+                  version: 1,
+                  username: ${jsString(username)},
+                  event: ${jsString(event)},
+                  start: slot.start,
+                  end: slot.end,
+                  durationMinutes: ${Number(eventType.duration_minutes)},
+                }, '*');
+              } catch (e) {
+                // A failed message must not stop the redirect to the confirmation page.
+              }
+            }
+
             async function submitBooking(event) {
               event.preventDefault();
 
@@ -989,6 +1010,7 @@ export function bookingPage(params: {
                 const result = await response.json();
 
                 if (result.success) {
+                  notifyParent(selectedSlot);
                   window.location.href = '/booking/confirmed?id=' + result.bookingId;
                 } else {
                   alert('Booking failed: ' + result.error);
