@@ -998,6 +998,8 @@ export function bookingPage(params: {
                 name: document.getElementById('name').value,
                 email: document.getElementById('email').value,
                 notes: document.getElementById('notes').value,
+                // Lets the confirmation email show the guest's local time.
+                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
               };
 
               try {

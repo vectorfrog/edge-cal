@@ -224,6 +224,87 @@ describe('IDOR protection', () => {
   });
 });
 
+describe('sender_domain admin form', () => {
+  let sessionId: string;
+
+  beforeEach(async () => {
+    const alice = seedUser(bundle.data, { id: 'user-a', username: 'alice', email: 'alice@example.com' });
+    seedEventType(bundle.data, { id: 'et-a', user_id: 'user-a', slug: 'intro', name: 'Intro' });
+    sessionId = await seedSession(bundle.kv, alice.id, alice.email);
+  });
+
+  function post(path: string, fields: Record<string, string>) {
+    return app.request(
+      path,
+      {
+        method: 'POST',
+        headers: { ...cookieHeader(sessionId), 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams(fields).toString(),
+      },
+      bundle.env
+    );
+  }
+
+  const update = (sender_domain?: string) =>
+    post('/admin/event-types/et-a', {
+      name: 'Intro',
+      slug: 'intro',
+      duration_minutes: '30',
+      ...(sender_domain === undefined ? {} : { sender_domain }),
+    });
+
+  it('saves a valid domain on update', async () => {
+    const res = await update('championmetrics.com');
+    expect(res.headers.get('location')).toContain('success=');
+    expect(bundle.data.eventTypes[0].sender_domain).toBe('championmetrics.com');
+  });
+
+  it('trims whitespace and treats empty as null', async () => {
+    await update('  a.example.org ');
+    expect(bundle.data.eventTypes[0].sender_domain).toBe('a.example.org');
+    await update('   ');
+    expect(bundle.data.eventTypes[0].sender_domain).toBeNull();
+  });
+
+  it('keeps the stored value when the field is absent', async () => {
+    bundle.data.eventTypes[0].sender_domain = 'keep.example.org';
+    await update();
+    expect(bundle.data.eventTypes[0].sender_domain).toBe('keep.example.org');
+  });
+
+  it.each(['Example.com', 'nodot', 'a b.com', 'a.com/path', 'http://a.com', 'a@b.com', 'a..com'])(
+    'rejects invalid domain %s on update',
+    async (bad) => {
+      const res = await update(bad);
+      expect(res.headers.get('location')).toContain('error=');
+      expect(decodeURIComponent(res.headers.get('location')!)).toContain('Sender domain');
+      expect(bundle.data.eventTypes[0].sender_domain).toBeNull();
+    }
+  );
+
+  it('saves on create and rejects bad values on create', async () => {
+    const ok = await post('/admin/event-types', {
+      name: 'New', slug: 'new', duration_minutes: '30', sender_domain: 'site.example.org',
+    });
+    expect(ok.headers.get('location')).toContain('success=');
+    expect(bundle.data.eventTypes.find((e) => e.slug === 'new')!.sender_domain).toBe('site.example.org');
+
+    const bad = await post('/admin/event-types', {
+      name: 'Bad', slug: 'bad', duration_minutes: '30', sender_domain: 'BAD_domain',
+    });
+    expect(bad.headers.get('location')).toContain('/admin/event-types/new?error=');
+    expect(bundle.data.eventTypes.find((e) => e.slug === 'bad')).toBeUndefined();
+  });
+
+  it('renders the stored domain escaped in the edit form', async () => {
+    bundle.data.eventTypes[0].sender_domain = '"><script>x</script>';
+    const res = await app.request('/admin/event-types/et-a/edit', { headers: cookieHeader(sessionId) }, bundle.env);
+    const html = await res.text();
+    expect(html).not.toContain('"><script>x</script>');
+    expect(html).toContain('&quot;&gt;&lt;script&gt;');
+  });
+});
+
 describe('XSS regression', () => {
   it('escapes an injected ?error= payload on the event types list', async () => {
     const user = seedUser(bundle.data);

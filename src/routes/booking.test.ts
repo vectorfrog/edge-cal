@@ -108,6 +108,84 @@ describe('POST /api/book', () => {
     });
   });
 
+  describe('Resend confirmation', () => {
+    const calendarCall = () =>
+      fetchStub.calls.find((c) => /\/calendars\/[^/]+\/events/.test(c.url))!;
+    const resendCalls = () =>
+      fetchStub.calls.filter((c) => c.url === 'https://api.resend.com/emails');
+
+    function configure(domain: string | null = 'sender.test') {
+      bundle.env.RESEND_API_KEY = 're_test_key';
+      bundle.data.eventTypes[0].sender_domain = domain;
+    }
+
+    it('uses sendUpdates=none, no attendees, and sends via Resend when configured', async () => {
+      configure();
+      const res = await postBook(
+        validPayload({ notes: 'Hello notes', timezone: 'America/New_York' })
+      );
+      expect(res.status).toBe(200);
+
+      expect(calendarCall().url).toContain('sendUpdates=none');
+      const event = JSON.parse((calendarCall().init as { body: string }).body);
+      expect(event.attendees).toBeUndefined();
+      expect(event.description).toContain('Guest Person');
+      expect(event.description).toContain('guest@example.com');
+      expect(event.description).toContain('Hello notes');
+
+      expect(resendCalls()).toHaveLength(1);
+      const sent = JSON.parse((resendCalls()[0].init as { body: string }).body);
+      expect(sent.from).toBe('Demo Owner <kevin@sender.test>');
+      expect(sent.to).toEqual(['guest@example.com']);
+      expect(sent.text).toContain('America/New_York');
+    });
+
+    it('keeps Google invites when the event type has no sender domain', async () => {
+      configure(null);
+      await postBook(validPayload());
+      expect(calendarCall().url).toContain('sendUpdates=all');
+      expect(resendCalls()).toHaveLength(0);
+    });
+
+    it('keeps Google invites when RESEND_API_KEY is unset', async () => {
+      configure();
+      delete bundle.env.RESEND_API_KEY;
+      await postBook(validPayload());
+      expect(calendarCall().url).toContain('sendUpdates=all');
+      const event = JSON.parse((calendarCall().init as { body: string }).body);
+      expect(event.attendees).toHaveLength(1);
+      expect(resendCalls()).toHaveLength(0);
+    });
+
+    it('ignores any sender hint from the request', async () => {
+      configure();
+      await postBook(validPayload({ sender_domain: 'evil.test', senderDomain: 'evil.test' }));
+      const sent = JSON.parse((resendCalls()[0].init as { body: string }).body);
+      expect(sent.from).toContain('@sender.test');
+    });
+
+    it('still returns success and logs when Resend fails', async () => {
+      fetchStub.restore();
+      fetchStub = stubFetch({ failResend: true });
+      configure();
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const res = await postBook(validPayload());
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as BookResponse).success).toBe(true);
+      expect(bundle.data.bookings).toHaveLength(1);
+
+      const logged = errorSpy.mock.calls
+        .map((c) => String(c[0]))
+        .find((m) => m.includes('confirmation_email_failed'));
+      expect(logged).toBeDefined();
+      const parsed = JSON.parse(logged!);
+      expect(parsed.bookingId).toBe(bundle.data.bookings[0].id);
+      expect(parsed.error).toContain('500');
+      errorSpy.mockRestore();
+    });
+  });
+
   describe('400 validation failures', () => {
     it('rejects a missing name', async () => {
       const payload = validPayload();
