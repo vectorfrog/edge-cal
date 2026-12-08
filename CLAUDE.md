@@ -10,8 +10,8 @@ credentials via `wrangler.toml`, `.dev.vars`, and `wrangler secret`.
 - **Runtime**: Cloudflare Workers, Hono 4.x, wrangler 4, TypeScript strict
 - **Database**: D1 (SQLite) — durable data, refresh tokens
 - **Cache**: KV — access tokens (1hr TTL), admin sessions (24h), OAuth CSRF state (10min)
-- **APIs**: Google Calendar (freeBusy, event creation with attendee invites)
-- **Tests**: Vitest — 94 tests (unit + route-level with mocked D1/KV); CI via GitHub Actions
+- **APIs**: Google Calendar (freeBusy, event creation with attendee invites), Resend (optional confirmation email with .ics)
+- **Tests**: Vitest — 129 tests (unit + route-level with mocked D1/KV); CI via GitHub Actions
 - **Frontend**: Vanilla HTML/CSS/JS embedded in template literals — no build step
 - **Design**: Refined Tech Luxury aesthetic (Fraunces + DM Sans, emerald accents)
 
@@ -35,20 +35,22 @@ src/
 ├── availability.ts        # Timezone-aware slot generation (Intl-based, owner's IANA tz) + tests
 ├── slot-limiting.ts       # applySlotLimits: days-forward / days-per-week / even-spread slots-per-day
 ├── oauth.ts               # Auth URL, token exchange/refresh, hybrid KV+D1 storage
-├── calendar.ts            # freeBusy, calendar list, event creation (?sendUpdates=all)
+├── calendar.ts            # freeBusy, calendar list, event creation (sendUpdates all|none param)
+├── email.ts               # Resend confirmation email (HTML + text + .ics), guest/owner tz formatting
+├── ics.ts                 # RFC 5545 builder: CRLF, 75-octet folding, UTC, text escaping
 ├── db.ts                  # All D1 queries (prepared statements; hasBookingConflict for double-booking)
 ├── session.ts             # KV sessions (__session cookie)
 ├── admin-middleware.ts    # requireAdmin
 └── types.ts               # Env bindings + Google API types
 
-migrations/                # 0001 schema (6 tables) · 0002 seed · 0003 slot limiting · 0004 conflict index
+migrations/                # 0001 schema (6 tables) · 0002 seed · 0003 slot limiting · 0004 conflict index · 0005 sender_domain
 ```
 
 ## Key Commands
 
 ```bash
 npm run dev        # wrangler dev (localhost; session cookie auto-relaxes Secure)
-npm test           # vitest run (94 tests) — run after every change
+npm test           # vitest run (129 tests) — run after every change
 npm run typecheck  # tsc --noEmit
 npm run deploy     # wrangler deploy
 npx wrangler d1 execute gcal-scheduler --file=./migrations/FILE.sql --local   # --remote for prod
@@ -74,12 +76,13 @@ npx wrangler d1 execute gcal-scheduler --file=./migrations/FILE.sql --local   # 
 ## Current State
 
 **Working**: public booking page, timezone-correct availability, server-validated
-booking with conflict check, Google Calendar event + invite email on booking, admin
+booking with conflict check, Google Calendar event + invite email on booking
+(or, when `RESEND_API_KEY` is set and the event type has `sender_domain`, a Resend
+confirmation from `SENDER_LOCAL_PART@sender_domain` with .ics and no Google attendee), admin
 dashboard (event-type CRUD, availability editor), spec-compliant slot limiting
-(even-spread), OAuth admin login, 94-test suite + CI.
+(even-spread), OAuth admin login, 129-test suite + CI.
 
 **Planned**: booking cancellation flow (`cancelBooking()` in db.ts, no route yet),
-Gmail-based confirmation emails (scope intentionally NOT requested until built),
 team invitations (`invitations` table unused).
 
 **Accepted residual risks** (documented in code): booking check-then-insert race
@@ -88,6 +91,10 @@ no rate limiting / Turnstile on `POST /api/book` yet.
 
 ## Gotchas
 
+- **Sender is never client input**: the From domain comes only from `event_types.sender_domain`.
+  Setup: verify a sending subdomain (e.g. `mail.example.com`) in Resend, route its inbound mail, `npx wrangler secret put RESEND_API_KEY`, set Sender domain
+  on each event type. Resend failure is logged (`confirmation_email_failed`), booking still succeeds.
+- **vitest.config.ts** limits tests to `src/**` so project skills under `.claude/` are not picked up.
 - **Month navigation**: `currentMonth.setDate(1)` before `setMonth(+1)` (overflow bug).
 - **Mobile CSS**: media queries may need `!important` due to source order.
 - **Slot date keys**: client calendar matches slots by the exact `formatDate()` string

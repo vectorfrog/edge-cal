@@ -3,9 +3,9 @@
  *
  * NOTE: The "new" and "edit" forms are near-duplicates but are NOT
  * field-for-field equivalent, so both are kept as separate functions:
- * - new form fields: name, slug, duration_minutes, description
+ * - new form fields: name, slug, duration_minutes, sender_domain, description
  * - edit form fields: name, slug, duration_minutes, days_forward_limit,
- *   max_days_per_week, max_slots_per_day, description, is_active
+ *   max_days_per_week, max_slots_per_day, sender_domain, description, is_active
  * The edit form also styles <select> elements and uses different
  * titles, form actions, and button labels.
  */
@@ -230,6 +230,12 @@ export function newEventTypeForm(error: string | undefined): string {
               <div class="form-group">
                 <label for="duration_minutes">Duration (minutes) *</label>
                 <input type="number" id="duration_minutes" name="duration_minutes" required min="1" value="30">
+              </div>
+
+              <div class="form-group">
+                <label for="sender_domain">Sender domain <span class="label-optional">(optional)</span></label>
+                <input type="text" id="sender_domain" name="sender_domain" placeholder="example.com" pattern="[a-z0-9\-]+(\.[a-z0-9\-]+)+">
+                <div class="help-text">Confirmation emails come from this domain through Resend. Verify it in Resend first. Leave empty to use Google invites.</div>
               </div>
 
               <div class="form-group">
@@ -490,6 +496,12 @@ export function editEventTypeForm(eventType: EventType, error: string | undefine
                 </div>
 
                 <hr style="border: none; border-top: 2px solid var(--color-border); margin: 32px 0;">
+
+                <div class="form-group">
+                  <label for="sender_domain">Sender domain <span class="label-optional">(optional)</span></label>
+                  <input type="text" id="sender_domain" name="sender_domain" placeholder="example.com" value="${escapeHtml(eventType.sender_domain || '')}" pattern="[a-z0-9\-]+(\.[a-z0-9\-]+)+">
+                  <div class="help-text">Confirmation emails come from this domain through Resend. Verify it in Resend first. Leave empty to use Google invites.</div>
+                </div>
 
                 <div class="form-group">
                   <label for="description">Description <span class="label-optional">(optional)</span></label>

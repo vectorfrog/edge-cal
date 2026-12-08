@@ -19,6 +19,18 @@ import { adminDashboard } from '../templates/admin-dashboard';
 import { eventTypesList } from '../templates/event-types-list';
 import { newEventTypeForm, editEventTypeForm } from '../templates/event-type-form';
 
+// Lowercase hostname with at least one dot, e.g. championmetrics.com.
+const SENDER_DOMAIN_REGEX = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+const SENDER_DOMAIN_ERROR =
+  'Sender domain must be a lowercase hostname such as example.com, or empty';
+
+/** Empty means null. Returns undefined when the value is invalid. */
+export function parseSenderDomain(raw: unknown): string | null | undefined {
+  const value = typeof raw === 'string' ? raw.trim() : '';
+  if (value === '') return null;
+  return SENDER_DOMAIN_REGEX.test(value) && value.length <= 253 ? value : undefined;
+}
+
 const router = new Hono<{
   Bindings: Env;
   Variables: { userId: string; userEmail: string };
@@ -78,8 +90,13 @@ router.post('/admin/event-types', async (c) => {
     const days_forward_limit = parseInt(String(formData.days_forward_limit || '14'), 10);
     const max_days_per_week = formData.max_days_per_week ? parseInt(String(formData.max_days_per_week), 10) : null;
     const max_slots_per_day = formData.max_slots_per_day ? parseInt(String(formData.max_slots_per_day), 10) : null;
+    const sender_domain = parseSenderDomain(formData.sender_domain);
 
     // Validation
+    if (sender_domain === undefined) {
+      return c.redirect(`/admin/event-types/new?error=${encodeURIComponent(SENDER_DOMAIN_ERROR)}`);
+    }
+
     if (!name) {
       return c.redirect(`/admin/event-types/new?error=${encodeURIComponent('Name is required')}`);
     }
@@ -124,6 +141,7 @@ router.post('/admin/event-types', async (c) => {
       days_forward_limit,
       max_days_per_week,
       max_slots_per_day,
+      sender_domain,
     });
 
     return c.redirect(`/admin/event-types?success=${encodeURIComponent('Event type created successfully')}`);
@@ -183,7 +201,17 @@ router.post('/admin/event-types/:id', async (c) => {
       ? parseInt(String(formData.max_slots_per_day), 10)
       : null;
 
+    // Absent field keeps the stored value. Present but empty clears it.
+    const sender_domain =
+      formData.sender_domain === undefined
+        ? undefined
+        : parseSenderDomain(formData.sender_domain);
+
     // Validation
+    if (formData.sender_domain !== undefined && sender_domain === undefined) {
+      return c.redirect(`/admin/event-types/${id}/edit?error=${encodeURIComponent(SENDER_DOMAIN_ERROR)}`);
+    }
+
     if (!name) {
       return c.redirect(`/admin/event-types/${id}/edit?error=${encodeURIComponent('Name is required')}`);
     }
@@ -232,6 +260,7 @@ router.post('/admin/event-types/:id', async (c) => {
       days_forward_limit,
       max_days_per_week,
       max_slots_per_day,
+      sender_domain,
     });
 
     if (!updated) {

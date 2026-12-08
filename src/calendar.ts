@@ -100,9 +100,11 @@ export async function createCalendarEvent(
     end: { dateTime: string; timeZone: string };
     attendees?: Array<{ email: string; displayName?: string }>;
   },
+  // "all" makes Google email attendees. "none" is used when we send our own email.
+  sendUpdates: "all" | "none" = "all",
 ): Promise<{ eventId: string; htmlLink: string }> {
   const response = await fetch(
-    `${CALENDAR_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events?sendUpdates=all`,
+    `${CALENDAR_API_BASE}/calendars/${encodeURIComponent(calendarId)}/events?sendUpdates=${sendUpdates}`,
     {
       method: "POST",
       headers: {

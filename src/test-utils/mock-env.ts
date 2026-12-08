@@ -167,7 +167,7 @@ export class MockD1 {
     if (sql.startsWith('INSERT INTO event_types')) {
       // Columns: id, user_id, name, slug, description, duration_minutes,
       // days_forward_limit, max_days_per_week, max_slots_per_day,
-      // is_active (literal 1), created_at, updated_at
+      // sender_domain, is_active (literal 1), created_at, updated_at
       const [
         id,
         user_id,
@@ -178,6 +178,7 @@ export class MockD1 {
         days_forward_limit,
         max_days_per_week,
         max_slots_per_day,
+        sender_domain,
         created_at,
         updated_at,
       ] = params;
@@ -191,6 +192,7 @@ export class MockD1 {
         days_forward_limit,
         max_days_per_week,
         max_slots_per_day,
+        sender_domain,
         is_active: 1,
         created_at,
         updated_at,
@@ -365,6 +367,7 @@ export function createMockEnv(): MockEnvBundle {
     DB: db as unknown as D1Database,
     GOOGLE_CLIENT_ID: 'test-client-id',
     GOOGLE_CLIENT_SECRET: 'test-client-secret',
+    SENDER_LOCAL_PART: 'kevin',
   };
 
   return { env, data, kv, db };
@@ -407,6 +410,7 @@ export function seedEventType(
     days_forward_limit: 14,
     max_days_per_week: null,
     max_slots_per_day: null,
+    sender_domain: null,
     created_at: now,
     updated_at: now,
     ...overrides,
@@ -506,6 +510,8 @@ export interface StubFetchOptions {
   eventId?: string;
   /** Make the calendar events insert respond 500. */
   failEventCreate?: boolean;
+  /** Make the Resend email call respond 500. */
+  failResend?: boolean;
   /** Access token returned by the token endpoint (default: stub-access-token). */
   accessToken?: string;
 }
@@ -548,6 +554,12 @@ export function stubFetch(options: StubFetchOptions = {}): FetchStub {
         token_type: 'Bearer',
         scope: '',
       });
+    }
+    if (url === 'https://api.resend.com/emails') {
+      if (options.failResend) {
+        return new Response('resend stub error', { status: 500 });
+      }
+      return json({ id: 'resend-email-1' });
     }
     if (/\/calendars\/[^/]+\/events/.test(url)) {
       if (options.failEventCreate) {

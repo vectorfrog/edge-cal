@@ -24,6 +24,7 @@ import {
 } from '../db';
 import { applySlotLimits } from '../slot-limiting';
 import { escapeHtml } from '../html';
+import { sendConfirmationEmail, isValidTimezone } from '../email';
 import { bookingPage } from '../templates/booking-page';
 import { confirmationPage } from '../templates/confirmation';
 
@@ -197,6 +198,8 @@ router.post('/api/book', async (c) => {
 
     // --- Field presence / type / length validation (never trust the client) ---
     const { username, event, start, name, email, notes } = body;
+    // Optional guest zone, used only to format the email. Bad values are ignored.
+    const guestTimezone = isValidTimezone(body.timezone) ? body.timezone : null;
 
     if (typeof username !== 'string' || username.length === 0) {
       return c.json({ success: false, error: 'Missing or invalid username' }, 400);
@@ -312,21 +315,35 @@ router.post('/api/book', async (c) => {
       google_event_id: null,
     });
 
+    // Sender comes from the event type row only, never from the request.
+    // Without a key or a domain, Google sends the invite as before.
+    const useResend = Boolean(c.env.RESEND_API_KEY && eventType.sender_domain);
+    const description = guestNotes || `Meeting booked via ${user.username}'s calendar`;
+
     try {
-      const calendarEvent = await createCalendarEvent(accessToken, 'primary', {
-        summary: `${eventType.name} with ${guestName}`,
-        description:
-          guestNotes || `Meeting booked via ${user.username}'s calendar`,
-        start: {
-          dateTime: new Date(startMs).toISOString(),
-          timeZone: user.timezone,
+      const calendarEvent = await createCalendarEvent(
+        accessToken,
+        'primary',
+        {
+          summary: `${eventType.name} with ${guestName}`,
+          // Without an attendee, Google cannot show the guest, so list them here.
+          description: useResend
+            ? `Guest: ${guestName} <${email}>\n\n${description}`
+            : description,
+          start: {
+            dateTime: new Date(startMs).toISOString(),
+            timeZone: user.timezone,
+          },
+          end: {
+            dateTime: new Date(endMs).toISOString(),
+            timeZone: user.timezone,
+          },
+          // An attendee would add the event to a Google-account guest's
+          // calendar with the owner's Gmail as organizer.
+          ...(useResend ? {} : { attendees: [{ email, displayName: guestName }] }),
         },
-        end: {
-          dateTime: new Date(endMs).toISOString(),
-          timeZone: user.timezone,
-        },
-        attendees: [{ email, displayName: guestName }],
-      });
+        useResend ? 'none' : 'all'
+      );
       await updateGoogleEventId(c.env.DB, bookingId, calendarEvent.eventId);
     } catch (err) {
       console.error(
@@ -338,7 +355,33 @@ router.post('/api/book', async (c) => {
       );
     }
 
-    // TODO: Send confirmation email
+    if (useResend) {
+      // A mail failure must not undo a booking that already exists.
+      try {
+        await sendConfirmationEmail(c.env, {
+          bookingId,
+          senderDomain: eventType.sender_domain as string,
+          senderName: user.full_name || user.username,
+          eventTypeName: eventType.name,
+          startMs,
+          endMs,
+          durationMinutes: eventType.duration_minutes,
+          guestName,
+          guestEmail: email,
+          guestNotes,
+          ownerTimezone: user.timezone,
+          guestTimezone,
+        });
+      } catch (err) {
+        console.error(
+          JSON.stringify({
+            msg: 'confirmation_email_failed',
+            bookingId,
+            error: String(err),
+          })
+        );
+      }
+    }
 
     return c.json({
       success: true,

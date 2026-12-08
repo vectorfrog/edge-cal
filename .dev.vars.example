@@ -7,3 +7,7 @@ GOOGLE_CLIENT_SECRET=your-client-secret-here
 # Your OAuth redirect URI (registered in Google Cloud Console) should be:
 # http://localhost:8787/admin/auth/callback (for local dev)
 # https://your-worker.workers.dev/admin/auth/callback (for production)
+
+# Optional: Resend API key for confirmation emails from your own domain.
+# Production: npx wrangler secret put RESEND_API_KEY
+RESEND_API_KEY=re_your_key_here
