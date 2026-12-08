@@ -173,6 +173,7 @@ npx wrangler d1 execute gcal-scheduler --file=./migrations/0003_add_slot_limitin
 
 # Booking conflict index
 npx wrangler d1 execute gcal-scheduler --file=./migrations/0004_booking_conflict_index.sql --local
+npx wrangler d1 execute gcal-scheduler --file=./migrations/0005_sender_domain.sql --local
 ```
 
 **Verify schema creation**:
@@ -283,6 +284,7 @@ npx wrangler d1 execute gcal-scheduler --file=./migrations/0003_add_slot_limitin
 
 # Booking conflict index
 npx wrangler d1 execute gcal-scheduler --file=./migrations/0004_booking_conflict_index.sql --remote
+npx wrangler d1 execute gcal-scheduler --file=./migrations/0005_sender_domain.sql --remote
 ```
 
 **Verify production data**:
@@ -348,6 +350,16 @@ Visit: `https://edge-cal.YOUR-SUBDOMAIN.workers.dev/book/{YOUR_USERNAME}/meeting
 ```bash
 npx wrangler d1 execute gcal-scheduler --command="SELECT guest_name, guest_email, datetime(start_time/1000, 'unixepoch') as start_time FROM bookings ORDER BY created_at DESC LIMIT 5" --remote
 ```
+
+## Confirmation Emails From Your Own Domain (Optional)
+
+1. In Resend, add and verify each sender domain (DNS records).
+2. Create an API key, then run `npx wrangler secret put RESEND_API_KEY`.
+   For local dev, add `RESEND_API_KEY=...` to `.dev.vars`.
+3. Check `SENDER_LOCAL_PART` in `wrangler.toml` `[vars]`.
+4. In the admin dashboard, set **Sender domain** on each event type (for example `example.com`).
+
+Event types without a sender domain keep the default Google invite.
 
 ## Embedding on Your Website
 

@@ -210,6 +210,7 @@ npx wrangler d1 execute gcal-scheduler --file=./migrations/0001_initial_schema.s
 npx wrangler d1 execute gcal-scheduler --file=./migrations/0002_seed_owner.sql --local
 npx wrangler d1 execute gcal-scheduler --file=./migrations/0003_add_slot_limiting.sql --local
 npx wrangler d1 execute gcal-scheduler --file=./migrations/0004_booking_conflict_index.sql --local
+npx wrangler d1 execute gcal-scheduler --file=./migrations/0005_sender_domain.sql --local
 npm run dev
 ```
 
@@ -227,6 +228,7 @@ npx wrangler d1 execute gcal-scheduler --file=./migrations/0001_initial_schema.s
 npx wrangler d1 execute gcal-scheduler --file=./migrations/0002_seed_owner.sql --remote
 npx wrangler d1 execute gcal-scheduler --file=./migrations/0003_add_slot_limiting.sql --remote
 npx wrangler d1 execute gcal-scheduler --file=./migrations/0004_booking_conflict_index.sql --remote
+npx wrangler d1 execute gcal-scheduler --file=./migrations/0005_sender_domain.sql --remote
 ```
 
 Set your Google OAuth secrets in production:
@@ -302,6 +304,28 @@ Authentication works through Google OAuth. Only a Google account whose email mat
 - **Days forward limit** (1-90): How far ahead guests can book. Default 14 days.
 - **Max days per week** (1-7): Limit which days show available slots. Prioritizes days that already have bookings to cluster meetings.
 - **Max slots per day** (1-20): Cap the number of time slots shown per day. Randomly distributed across the day.
+
+---
+
+## Confirmation Emails From Your Own Domain (Optional)
+
+By default Google emails the guest an invite from your Google account. To send a
+confirmation from a business address instead, use Resend:
+
+1. Create a Resend account and verify each sender domain (add the DNS records Resend shows).
+2. Create a Resend API key and store it as a secret. Do not put it in `wrangler.toml`:
+   ```bash
+   npx wrangler secret put RESEND_API_KEY
+   ```
+   For local dev, add `RESEND_API_KEY=...` to `.dev.vars`.
+3. Set `SENDER_LOCAL_PART` in `wrangler.toml` `[vars]` (for example `kevin`).
+4. In the admin dashboard, edit each event type and set **Sender domain** (for example `example.com`).
+   The email comes from `SENDER_LOCAL_PART@sender_domain`. Each site should have its own event type.
+
+An event type with a sender domain, on a Worker with `RESEND_API_KEY` set, creates the Google event
+without an attendee and sends the guest a Resend email with an `.ics` attachment. Any other event type
+keeps the Google invite. If Resend fails, the booking still succeeds and the error is logged as
+`confirmation_email_failed`.
 
 ---
 
@@ -390,7 +414,8 @@ edge-cal/
 │   ├── 0001_initial_schema.sql   # Tables: users, event_types, availability_rules, bookings, etc.
 │   ├── 0002_seed_owner.sql       # Your profile + defaults (customize this)
 │   ├── 0003_add_slot_limiting.sql
-│   └── 0004_booking_conflict_index.sql
+│   ├── 0004_booking_conflict_index.sql
+│   └── 0005_sender_domain.sql
 ├── .github/workflows/ci.yml # CI: typecheck + tests on every push/PR
 ├── wrangler.toml           # Cloudflare Workers config
 ├── package.json
@@ -465,6 +490,7 @@ Bookable meeting types.
 | days_forward_limit | INTEGER | 1-90, default 14 |
 | max_days_per_week | INTEGER | 1-7, nullable |
 | max_slots_per_day | INTEGER | 1-20, nullable |
+| sender_domain | TEXT | Nullable. Domain for Resend confirmation emails |
 
 ### availability_rules
 
@@ -616,6 +642,7 @@ npx wrangler d1 execute gcal-scheduler --file=./migrations/0001_initial_schema.s
 npx wrangler d1 execute gcal-scheduler --file=./migrations/0002_seed_owner.sql --local
 npx wrangler d1 execute gcal-scheduler --file=./migrations/0003_add_slot_limiting.sql --local
 npx wrangler d1 execute gcal-scheduler --file=./migrations/0004_booking_conflict_index.sql --local
+npx wrangler d1 execute gcal-scheduler --file=./migrations/0005_sender_domain.sql --local
 ```
 
 ---
