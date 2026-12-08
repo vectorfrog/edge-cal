@@ -9,7 +9,7 @@ const user: User = {
 const eventType: EventType = {
   id: 'e1', user_id: 'u1', slug: 'partner-call', name: 'Partner call', description: null,
   duration_minutes: 30, is_active: 1, days_forward_limit: 30, max_days_per_week: null,
-  max_slots_per_day: null, created_at: 0, updated_at: 0,
+  max_slots_per_day: null, sender_domain: null, created_at: 0, updated_at: 0,
 };
 
 describe('bookingPage parent message', () => {

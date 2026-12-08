@@ -29,6 +29,7 @@ export interface EventType {
   days_forward_limit: number;
   max_days_per_week: number | null;
   max_slots_per_day: number | null;
+  sender_domain: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -181,6 +182,7 @@ export async function createEventType(
     days_forward_limit: number;
     max_days_per_week: number | null;
     max_slots_per_day: number | null;
+    sender_domain?: string | null;
   }
 ): Promise<EventType> {
   const id = crypto.randomUUID();
@@ -191,8 +193,8 @@ export async function createEventType(
       `INSERT INTO event_types (
         id, user_id, name, slug, description, duration_minutes,
         days_forward_limit, max_days_per_week, max_slots_per_day,
-        is_active, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+        sender_domain, is_active, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
     )
     .bind(
       id,
@@ -204,6 +206,7 @@ export async function createEventType(
       data.days_forward_limit,
       data.max_days_per_week,
       data.max_slots_per_day,
+      data.sender_domain ?? null,
       now,
       now
     )
@@ -239,6 +242,7 @@ export async function updateEventType(
     days_forward_limit?: number;
     max_days_per_week?: number | null;
     max_slots_per_day?: number | null;
+    sender_domain?: string | null;
   }
 ): Promise<boolean> {
   const now = Date.now();
@@ -285,6 +289,11 @@ export async function updateEventType(
   if (data.max_slots_per_day !== undefined) {
     updates.push('max_slots_per_day = ?');
     values.push(data.max_slots_per_day);
+  }
+
+  if (data.sender_domain !== undefined) {
+    updates.push('sender_domain = ?');
+    values.push(data.sender_domain);
   }
 
   // Always update updated_at
