@@ -92,7 +92,7 @@ no rate limiting / Turnstile on `POST /api/book` yet.
 ## Gotchas
 
 - **Sender is never client input**: the From domain comes only from `event_types.sender_domain`.
-  Setup: verify the domain in Resend, `npx wrangler secret put RESEND_API_KEY`, set Sender domain
+  Setup: verify a sending subdomain (e.g. `mail.example.com`) in Resend, route its inbound mail, `npx wrangler secret put RESEND_API_KEY`, set Sender domain
   on each event type. Resend failure is logged (`confirmation_email_failed`), booking still succeeds.
 - **vitest.config.ts** limits tests to `src/**` so project skills under `.claude/` are not picked up.
 - **Month navigation**: `currentMonth.setDate(1)` before `setMonth(+1)` (overflow bug).

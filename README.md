@@ -312,15 +312,23 @@ Authentication works through Google OAuth. Only a Google account whose email mat
 By default Google emails the guest an invite from your Google account. To send a
 confirmation from a business address instead, use Resend:
 
-1. Create a Resend account and verify each sender domain (add the DNS records Resend shows).
+1. Create a Resend account and add a sending subdomain for each site, for example
+   `mail.example.com`. Add the DNS records Resend shows, then wait until Resend marks the
+   domain as verified. A subdomain keeps the reputation of bulk or transactional mail away
+   from the root domain, and it does not touch the root domain's existing SPF or MX records.
 2. Create a Resend API key and store it as a secret. Do not put it in `wrangler.toml`:
    ```bash
    npx wrangler secret put RESEND_API_KEY
    ```
    For local dev, add `RESEND_API_KEY=...` to `.dev.vars`.
 3. Set `SENDER_LOCAL_PART` in `wrangler.toml` `[vars]` (for example `kevin`).
-4. In the admin dashboard, edit each event type and set **Sender domain** (for example `example.com`).
-   The email comes from `SENDER_LOCAL_PART@sender_domain`. Each site should have its own event type.
+4. In the admin dashboard, edit each event type and set **Sender domain** to the verified
+   subdomain (for example `mail.example.com`). The email comes from
+   `SENDER_LOCAL_PART@sender_domain`, for example `kevin@mail.example.com`. Each site should
+   have its own event type.
+5. Make the sender address able to receive mail. Replies and `.ics` acceptances go to it.
+   Resend's records do not add an inbound MX for the subdomain. With Cloudflare Email Routing,
+   enable routing for the subdomain and forward the address to your inbox.
 
 An event type with a sender domain, on a Worker with `RESEND_API_KEY` set, creates the Google event
 without an attendee and sends the guest a Resend email with an `.ics` attachment. Any other event type

@@ -353,11 +353,15 @@ npx wrangler d1 execute gcal-scheduler --command="SELECT guest_name, guest_email
 
 ## Confirmation Emails From Your Own Domain (Optional)
 
-1. In Resend, add and verify each sender domain (DNS records).
+1. In Resend, add a sending subdomain for each site (for example `mail.example.com`).
+   Add the DNS records Resend shows and wait until Resend marks it as verified.
 2. Create an API key, then run `npx wrangler secret put RESEND_API_KEY`.
    For local dev, add `RESEND_API_KEY=...` to `.dev.vars`.
 3. Check `SENDER_LOCAL_PART` in `wrangler.toml` `[vars]`.
-4. In the admin dashboard, set **Sender domain** on each event type (for example `example.com`).
+4. In the admin dashboard, set **Sender domain** on each event type to that subdomain
+   (for example `mail.example.com`). The email comes from `kevin@mail.example.com`.
+5. Route inbound mail for the sender address (for example with Cloudflare Email Routing
+   on the subdomain). Replies and `.ics` acceptances go to it.
 
 Event types without a sender domain keep the default Google invite.
 
