@@ -377,6 +377,10 @@ Border and hover colors are mixed from `text` and `surface`. Accent tints and sh
 ></iframe>
 ```
 
+### One step at a time in a narrow frame
+
+When the page is 1024px wide or less, the calendar and the times do not fit side by side. The page then shows one step at a time. The guest picks a day, and the times replace the calendar. A "Change date" button brings the calendar back. A wider page shows both side by side.
+
 ### Hide Saturday and Sunday
 
 Add `weekends=0` to the URL and the calendar shows Monday to Friday only.
@@ -600,7 +604,7 @@ npm run build                  # Type-check without emitting
 ### Running Tests
 
 ```bash
-npm test                       # Run the vitest suite (195 tests)
+npm test                       # Run the vitest suite (200 tests)
 npm run typecheck              # TypeScript type-check (tsc --noEmit)
 ```
 

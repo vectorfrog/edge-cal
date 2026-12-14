@@ -102,3 +102,39 @@ describe('bookingPage weekend columns', () => {
     expect(withWeekends).toContain('calendarCells(year, month, HIDE_WEEKENDS)');
   });
 });
+
+describe('bookingPage step flow in the stacked layout', () => {
+  const html = bookingPage({ user, eventType, username: 'kevin', event: 'partner-call', slotsData: '[]' });
+  const fn = (name: string, next: string) =>
+    html.slice(html.indexOf('function ' + name), html.indexOf('function ' + next));
+
+  it('has a change-date button before the slots', () => {
+    const button = html.indexOf('id="change-date"');
+    expect(button).toBeGreaterThan(-1);
+    expect(button).toBeLessThan(html.indexOf('id="slots-container"'));
+    expect(html).toContain('onclick="showDatePicker()"');
+  });
+
+  it('shows one step at a time only at 1024px and below', () => {
+    const start = html.indexOf('/* Step flow */');
+    const block = html.slice(start, html.indexOf('/* End step flow */'));
+    expect(block).toContain('@media (max-width: 1024px)');
+    expect(block).toContain('.booking-interface:not(.step-times) .slots-section');
+    expect(block).toContain('.booking-interface.step-times .calendar-section');
+    expect(block).toContain('.booking-interface.step-times .change-date');
+  });
+
+  it('hides the change-date button outside the stacked layout', () => {
+    expect(html).toMatch(/\.change-date \{[^}]*display: none;/);
+  });
+
+  it('moves to the times step when a date is selected', () => {
+    expect(fn('selectDate', 'showDatePicker')).toContain("classList.add('step-times')");
+  });
+
+  it('returns to the date picker and keeps the selected date', () => {
+    const body = fn('showDatePicker', 'renderTimeSlots');
+    expect(body).toContain("classList.remove('step-times')");
+    expect(body).not.toContain('selectedDate = null');
+  });
+});
