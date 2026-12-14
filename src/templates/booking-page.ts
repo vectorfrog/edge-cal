@@ -9,6 +9,7 @@
 import type { User, EventType } from '../db';
 import { escapeHtml, EMBED_CSS, EMBED_SCRIPT } from '../html';
 import { themeCss, themeQuery, type Theme } from '../theme';
+import { calendarCells } from '../calendar-grid';
 
 /**
  * Embed a string as a JS string literal inside the inline <script>.
@@ -26,9 +27,12 @@ export function bookingPage(params: {
   event: string;
   slotsData: string;
   theme?: Partial<Theme>;
+  /** Show Monday to Friday only. The host site sets it with weekends=0. */
+  hideWeekends?: boolean;
 }): string {
   const { user, eventType, username, event, slotsData } = params;
   const theme = params.theme ?? {};
+  const hideWeekends = params.hideWeekends === true;
   // Both strings are built from validated hex only, never from raw input.
   // An empty theme gives empty strings, so the unthemed HTML stays the same.
   const overrides = themeCss(theme);
@@ -272,6 +276,10 @@ export function bookingPage(params: {
               display: grid;
               grid-template-columns: repeat(7, 1fr);
               gap: 6px;
+            }
+
+            .calendar-grid.no-weekends {
+              grid-template-columns: repeat(5, 1fr);
             }
 
             .weekday {
@@ -713,14 +721,14 @@ ${overrides}
                   </div>
                 </div>
 
-                <div class="calendar-grid" id="calendar-grid">
+                <div class="calendar-grid${hideWeekends ? ' no-weekends' : ''}" id="calendar-grid">
                   <div class="weekday">M</div>
                   <div class="weekday">T</div>
                   <div class="weekday">W</div>
                   <div class="weekday">T</div>
-                  <div class="weekday">F</div>
+                  <div class="weekday">F</div>${hideWeekends ? '' : `
                   <div class="weekday">S</div>
-                  <div class="weekday">S</div>
+                  <div class="weekday">S</div>`}
                 </div>
 
                 <div class="timezone">
@@ -794,6 +802,12 @@ ${overrides}
             let selectedDate = null;
             let selectedSlot = null;
 
+            // The host site hides Saturday and Sunday with weekends=0.
+            const HIDE_WEEKENDS = ${hideWeekends ? 'true' : 'false'};
+            // Source of the tested layout function, so the page and the
+            // tests run the same code.
+            const calendarCells = ${calendarCells.toString()};
+
             // Initialize calendar
             renderCalendar();
 
@@ -805,38 +819,31 @@ ${overrides}
               document.getElementById('month-label').textContent =
                 currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
-              // Get first day of month and number of days
-              const firstDay = new Date(year, month, 1);
-              const lastDay = new Date(year, month + 1, 0);
-              const daysInMonth = lastDay.getDate();
-              const startingDayOfWeek = (firstDay.getDay() + 6) % 7; // Monday = 0
-
               const calendarGrid = document.getElementById('calendar-grid');
 
               // Remove all day elements (keep weekday headers)
               const existingDays = calendarGrid.querySelectorAll('.day');
               existingDays.forEach(day => day.remove());
 
-              // Add days from previous month
-              const prevMonthLastDay = new Date(year, month, 0).getDate();
-              for (let i = startingDayOfWeek - 1; i >= 0; i--) {
-                const dayEl = document.createElement('div');
-                dayEl.className = 'day unavailable';
-                dayEl.textContent = prevMonthLastDay - i;
-                calendarGrid.appendChild(dayEl);
-              }
+              const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+              const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-              // Add days of month
-              for (let day = 1; day <= daysInMonth; day++) {
-                const date = new Date(year, month, day);
-                // Format to match availability data: "Monday, January 30"
-                const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-                const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-                const dateStr = \`\${days[date.getDay()]}, \${months[date.getMonth()]} \${date.getDate()}\`;
-
+              // calendarCells gives the cells in display order, with filler
+              // days of the other months and without weekends when hidden.
+              calendarCells(year, month, HIDE_WEEKENDS).forEach((cell) => {
                 const dayEl = document.createElement('div');
                 dayEl.className = 'day';
-                dayEl.textContent = day;
+                dayEl.textContent = cell.day;
+
+                if (!cell.inMonth) {
+                  dayEl.classList.add('unavailable');
+                  calendarGrid.appendChild(dayEl);
+                  return;
+                }
+
+                const date = new Date(year, month, cell.day);
+                // Format to match availability data: "Monday, January 30"
+                const dateStr = \`\${days[date.getDay()]}, \${months[date.getMonth()]} \${date.getDate()}\`;
 
                 // A day is bookable iff the server shipped slots for it. Slot
                 // dates are OWNER-timezone: comparing against the visitor's
@@ -856,17 +863,7 @@ ${overrides}
                 }
 
                 calendarGrid.appendChild(dayEl);
-              }
-
-              // Fill remaining cells with next month days
-              const totalCells = calendarGrid.querySelectorAll('.day').length;
-              const cellsNeeded = Math.ceil(totalCells / 7) * 7;
-              for (let i = 1; i <= (cellsNeeded - totalCells); i++) {
-                const dayEl = document.createElement('div');
-                dayEl.className = 'day unavailable';
-                dayEl.textContent = i;
-                calendarGrid.appendChild(dayEl);
-              }
+              });
             }
 
             function selectDate(dateStr, date) {

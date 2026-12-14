@@ -511,3 +511,24 @@ describe('theme parameters', () => {
     expect(body).not.toContain('--color-accent:');
   });
 });
+
+describe('weekends parameter', () => {
+  async function getBook(query = ''): Promise<string> {
+    const res = await app.request(`/book/demo-owner/meeting${query}`, {}, bundle.env);
+    expect(res.status).toBe(200);
+    return res.text();
+  }
+
+  it('keeps weekends by default and for any value other than 0', async () => {
+    for (const query of ['', '?weekends=1', '?weekends=false', '?weekends=0%3B%7D']) {
+      expect(await getBook(query)).toContain('const HIDE_WEEKENDS = false;');
+    }
+  });
+
+  it('hides weekends for weekends=0, with or without a theme', async () => {
+    expect(await getBook('?weekends=0')).toContain('const HIDE_WEEKENDS = true;');
+    const themed = await getBook('?accent=ff6b6b&weekends=0');
+    expect(themed).toContain('const HIDE_WEEKENDS = true;');
+    expect(themed).toContain('--color-accent: #ff6b6b;');
+  });
+});
