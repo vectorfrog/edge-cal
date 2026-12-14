@@ -48,3 +48,19 @@ describe('bookingPage stylesheet colors', () => {
     expect(css).toContain('--color-accent-text: #ffffff;');
   });
 });
+
+describe('bookingPage theme', () => {
+  const params = { user, eventType, username: 'kevin', event: 'partner-call', slotsData: '[]' };
+
+  it('renders the same HTML for an empty theme and no theme', () => {
+    expect(bookingPage({ ...params, theme: {} })).toBe(bookingPage(params));
+  });
+
+  it('appends overrides inside the style block and carries the theme in the redirect', () => {
+    const html = bookingPage({ ...params, theme: { accent: 'ff6b6b', bg: 'f6f3ec' } });
+    const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+    expect(style.lastIndexOf('--color-accent: #ff6b6b;')).toBeGreaterThan(style.indexOf('--color-accent: #10b981;'));
+    expect(html).toContain("result.bookingId + \"&accent=ff6b6b&bg=f6f3ec\";");
+    expect(html).not.toContain('location.search');
+  });
+});

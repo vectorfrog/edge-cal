@@ -8,6 +8,7 @@
 
 import type { User, EventType } from '../db';
 import { escapeHtml } from '../html';
+import { themeCss, themeQuery, type Theme } from '../theme';
 
 /**
  * Embed a string as a JS string literal inside the inline <script>.
@@ -24,8 +25,16 @@ export function bookingPage(params: {
   username: string;
   event: string;
   slotsData: string;
+  theme?: Partial<Theme>;
 }): string {
   const { user, eventType, username, event, slotsData } = params;
+  const theme = params.theme ?? {};
+  // Both strings are built from validated hex only, never from raw input.
+  // An empty theme gives empty strings, so the unthemed HTML stays the same.
+  const overrides = themeCss(theme);
+  const confirmSuffix = themeQuery(theme)
+    ? ` + ${jsString(themeQuery(theme))}`
+    : '';
   const ownerName = escapeHtml(user.full_name || username);
 
   return `
@@ -633,7 +642,7 @@ export function bookingPage(params: {
               background: var(--color-hover);
               border-color: var(--color-text);
             }
-
+${overrides}
           </style>
         </head>
         <body>
@@ -1022,7 +1031,7 @@ export function bookingPage(params: {
 
                 if (result.success) {
                   notifyParent(selectedSlot);
-                  window.location.href = '/booking/confirmed?id=' + result.bookingId;
+                  window.location.href = '/booking/confirmed?id=' + result.bookingId${confirmSuffix};
                 } else {
                   alert('Booking failed: ' + result.error);
                   submitBtn.disabled = false;
