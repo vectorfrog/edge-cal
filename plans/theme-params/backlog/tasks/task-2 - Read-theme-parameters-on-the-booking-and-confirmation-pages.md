@@ -1,9 +1,10 @@
 ---
 id: TASK-2
 title: Read theme parameters on the booking and confirmation pages
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-14 21:03'
+updated_date: '2026-12-14 21:11'
 labels: []
 dependencies:
   - TASK-1

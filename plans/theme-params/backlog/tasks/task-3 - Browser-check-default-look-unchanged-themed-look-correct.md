@@ -1,9 +1,10 @@
 ---
 id: TASK-3
 title: 'Browser check: default look unchanged, themed look correct'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-14 21:03'
+updated_date: '2026-12-14 21:11'
 labels:
   - e2e
 dependencies:

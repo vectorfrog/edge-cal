@@ -1,9 +1,10 @@
 ---
 id: TASK-1
 title: Add theme module and derive every booking page color from variables
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-14 21:03'
+updated_date: '2026-12-14 21:11'
 labels: []
 dependencies: []
 references:
