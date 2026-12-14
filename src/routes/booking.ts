@@ -27,6 +27,7 @@ import { escapeHtml } from '../html';
 import { sendConfirmationEmail, isValidTimezone } from '../email';
 import { bookingPage } from '../templates/booking-page';
 import { confirmationPage } from '../templates/confirmation';
+import { parseTheme } from '../theme';
 
 const router = new Hono<{ Bindings: Env }>();
 
@@ -160,7 +161,15 @@ router.get('/book/:username/:event', async (c) => {
     // '</script>' breakout; escapeHtml would corrupt the JSON here.
     const slotsData = JSON.stringify(limitedSlots).replace(/</g, '\\u003c');
 
-    return c.html(bookingPage({ user, eventType, username, event, slotsData }));
+    return c.html(bookingPage({
+        user,
+        eventType,
+        username,
+        event,
+        slotsData,
+        // Validated here, so the template never sees a raw query value.
+        theme: parseTheme(c.req.query()),
+      }));
   } catch (error) {
     console.error(
       JSON.stringify({
@@ -404,7 +413,7 @@ router.get('/booking/confirmed', (c) => {
     return c.html(confirmationPage(null), 404);
   }
 
-  return c.html(confirmationPage(bookingId));
+  return c.html(confirmationPage(bookingId, parseTheme(c.req.query())));
 });
 
 export default router;

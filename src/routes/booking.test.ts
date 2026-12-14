@@ -418,3 +418,96 @@ describe('XSS regressions', () => {
     expect(body).toContain('&lt;script&gt;');
   });
 });
+
+describe('theme parameters', () => {
+  const BAD_VALUES = [
+    'red',
+    '#ff0000',
+    'fff',
+    'ff6b6b;}body{display:none',
+    '</style><script>alert(1)</script>',
+  ];
+  const UUID = '123e4567-e89b-42d3-a456-426614174000';
+
+  async function getBook(query = ''): Promise<Response> {
+    return app.request(`/book/demo-owner/meeting${query}`, {}, bundle.env);
+  }
+
+  it('renders validated overrides after the default :root block', async () => {
+    const res = await getBook('?accent=FF6B6B&bg=f6f3ec&text=0b1f33');
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain('--color-accent: #ff6b6b;');
+    expect(body).toContain('--color-accent-text: #000000;');
+    expect(body).toContain('--color-background: #f6f3ec;');
+    expect(body).toContain('--color-text: #0b1f33;');
+    expect(body.lastIndexOf('--color-accent: #ff6b6b;')).toBeGreaterThan(
+      body.indexOf('--color-accent: #10b981;')
+    );
+  });
+
+  it('adds no override block without theme parameters', async () => {
+    const body = await (await getBook()).text();
+    expect(body.match(/:root\s*{/g)).toHaveLength(1);
+    expect(body).not.toContain("+ \"&");
+  });
+
+  it('ignores unknown keys', async () => {
+    const body = await (await getBook('?color=ff6b6b&foo=bar')).text();
+    expect(body).not.toContain('ff6b6b');
+  });
+
+  it.each(BAD_VALUES)('drops bad value %j and never echoes it', async (bad) => {
+    const keys = ['accent', 'accent_text', 'bg', 'surface', 'text', 'muted'];
+    const query = keys.map((k) => `${k}=${encodeURIComponent(bad)}`).join('&');
+    const res = await getBook(`?${query}`);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).not.toContain('display:none');
+    expect(body).not.toContain('<script>alert(1)');
+    expect(body).not.toContain('#ff0000');
+    expect(body.match(/:root\s*{/g)).toHaveLength(1);
+  });
+
+  it('keeps a good value and drops a bad one in the same URL', async () => {
+    const body = await (await getBook('?accent=ff6b6b&bg=red')).text();
+    expect(body).toContain('--color-accent: #ff6b6b;');
+    expect(body).not.toContain('--color-background: #red');
+  });
+
+  it('puts only validated values in the redirect', async () => {
+    const q = `?accent=ff6b6b&bg=${encodeURIComponent('ff6b6b;}body{display:none')}&surface=FFFFFF`;
+    const body = await (await getBook(q)).text();
+    expect(body).toContain(
+      "'/booking/confirmed?id=' + result.bookingId + \"&accent=ff6b6b&surface=ffffff\";"
+    );
+    expect(body).not.toContain('display:none');
+  });
+
+  it('themes the confirmation page', async () => {
+    const res = await app.request(
+      `/booking/confirmed?id=${UUID}&accent=ff6b6b&bg=f6f3ec&surface=ffffff&text=0b1f33`,
+      {},
+      bundle.env
+    );
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain('--color-accent: #ff6b6b;');
+    expect(body).toContain('--color-background: #f6f3ec;');
+    expect(body).toContain('--color-box-bg: var(--color-surface);');
+  });
+
+  it.each(BAD_VALUES)('confirmation drops bad value %j', async (bad) => {
+    const res = await app.request(
+      `/booking/confirmed?id=${UUID}&accent=${encodeURIComponent(bad)}&text=${encodeURIComponent(bad)}`,
+      {},
+      bundle.env
+    );
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).not.toContain('display:none');
+    expect(body).not.toContain('<script>alert(1)');
+    expect(body).not.toContain('#ff0000');
+    expect(body).not.toContain('--color-accent:');
+  });
+});

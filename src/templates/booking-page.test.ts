@@ -31,3 +31,36 @@ describe('bookingPage parent message', () => {
     expect(html).toContain('if (window.parent === window) return;');
   });
 });
+
+describe('bookingPage stylesheet colors', () => {
+  const html = bookingPage({ user, eventType, username: 'kevin', event: 'partner-call', slotsData: '[]' });
+  const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+  // Drop the :root block so only the rules that use the variables remain.
+  const rules = css.replace(/:root\s*{[^}]*}/, '');
+
+  it('has no accent, text, surface or border literal outside :root', () => {
+    expect(rules).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
+    expect(rules).not.toMatch(/rgba\((16|24)\b/);
+    expect(rules).not.toMatch(/:\s*white\b/);
+  });
+
+  it('keeps the old default accent text white', () => {
+    expect(css).toContain('--color-accent-text: #ffffff;');
+  });
+});
+
+describe('bookingPage theme', () => {
+  const params = { user, eventType, username: 'kevin', event: 'partner-call', slotsData: '[]' };
+
+  it('renders the same HTML for an empty theme and no theme', () => {
+    expect(bookingPage({ ...params, theme: {} })).toBe(bookingPage(params));
+  });
+
+  it('appends overrides inside the style block and carries the theme in the redirect', () => {
+    const html = bookingPage({ ...params, theme: { accent: 'ff6b6b', bg: 'f6f3ec' } });
+    const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+    expect(style.lastIndexOf('--color-accent: #ff6b6b;')).toBeGreaterThan(style.indexOf('--color-accent: #10b981;'));
+    expect(html).toContain("result.bookingId + \"&accent=ff6b6b&bg=f6f3ec\";");
+    expect(html).not.toContain('location.search');
+  });
+});

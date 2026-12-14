@@ -353,6 +353,30 @@ The simplest approach. Paste this wherever you want the booking widget:
 ></iframe>
 ```
 
+### Match your site's colors
+
+Pass your colors in the iframe URL and the booking page and the confirmation page use them. Each value is 6 hex digits with no `#`, because `#` starts the URL fragment. Upper case is fine. A bad value is ignored and the default stays. A parameter you leave out keeps its default.
+
+| Parameter | Sets | Default |
+|-----------|------|---------|
+| `accent` | Buttons, selected day and slot, icon tile, focus rings, glow | `10b981` |
+| `accent_text` | Text on the accent color | Black or white, whichever has more contrast with `accent` |
+| `bg` | Page background | `fafaf9` |
+| `surface` | Cards, calendar, modal | `ffffff` |
+| `text` | Headings and body text | `18181b` |
+| `muted` | Secondary text | `71717a` |
+
+Border and hover colors are mixed from `text` and `surface`. Accent tints and shadows are mixed from `accent`.
+
+```html
+<iframe
+  src="https://edge-cal.your-subdomain.workers.dev/book/yourname/meeting?accent=ff6b6b&amp;accent_text=0b1f33&amp;bg=f6f3ec&amp;surface=ffffff&amp;text=0b1f33&amp;muted=5a6573"
+  width="100%"
+  height="800px"
+  style="border: none; border-radius: 8px;"
+></iframe>
+```
+
 ### Track bookings on your site
 
 When a guest books inside the iframe, the booking page sends one message to the page that embeds it, then moves to the confirmation page. Your site records the conversion in its own analytics, so Edge-Cal needs no analytics keys and works on any number of sites.
@@ -559,7 +583,7 @@ npm run build                  # Type-check without emitting
 ### Running Tests
 
 ```bash
-npm test                       # Run the vitest suite (88 tests)
+npm test                       # Run the vitest suite (177 tests)
 npm run typecheck              # TypeScript type-check (tsc --noEmit)
 ```
 
