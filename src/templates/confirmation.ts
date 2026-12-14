@@ -5,7 +5,7 @@
  * render an "Unknown booking" page instead.
  */
 
-import { escapeHtml } from '../html';
+import { escapeHtml, EMBED_CSS, EMBED_SCRIPT } from '../html';
 import { themeCss, type Theme } from '../theme';
 
 /**
@@ -46,8 +46,10 @@ export function confirmationPage(
     <!DOCTYPE html>
     <html>
       <head>
+        ${EMBED_SCRIPT}
         <title>${known ? 'Booking Confirmed' : 'Unknown Booking'}</title>
         <style>
+          ${EMBED_CSS}
           :root {
             /* Page defaults match the browser defaults, so a theme can mix against them */
             --color-background: #ffffff;
@@ -112,7 +114,7 @@ ${themedRules(theme)}
         <div class="success-icon">❓</div>
         <h1>Unknown booking</h1>
         <p>We couldn't find that booking. Check the link in your calendar invitation.</p>`}
-        <a href="/">← Back to home</a>
+        <a href="/" class="back-link">← Back to home</a>
       </body>
     </html>
   `;

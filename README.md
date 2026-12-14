@@ -407,6 +407,8 @@ window.addEventListener('message', (e) => {
 
 The message fires only inside an iframe. A guest who books on the plain link sends nothing.
 
+Inside an iframe, the booking page and the confirmation page hide their "Back" link. That link goes to the Edge-Cal home page, which would load inside your frame.
+
 ### Link
 
 Just link to your booking page:
@@ -583,7 +585,7 @@ npm run build                  # Type-check without emitting
 ### Running Tests
 
 ```bash
-npm test                       # Run the vitest suite (177 tests)
+npm test                       # Run the vitest suite (180 tests)
 npm run typecheck              # TypeScript type-check (tsc --noEmit)
 ```
 

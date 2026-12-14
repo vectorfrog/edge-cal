@@ -7,7 +7,7 @@
  */
 
 import type { User, EventType } from '../db';
-import { escapeHtml } from '../html';
+import { escapeHtml, EMBED_CSS, EMBED_SCRIPT } from '../html';
 import { themeCss, themeQuery, type Theme } from '../theme';
 
 /**
@@ -43,6 +43,7 @@ export function bookingPage(params: {
         <head>
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
+          ${EMBED_SCRIPT}
           <title>Book ${escapeHtml(eventType.name)} - ${ownerName}</title>
           <link rel="preconnect" href="https://fonts.googleapis.com">
           <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -109,6 +110,8 @@ export function bookingPage(params: {
               padding: 60px 24px;
               animation: fadeInUp 0.8s ease-out;
             }
+
+            ${EMBED_CSS}
 
             .back-link {
               color: var(--color-text-muted);

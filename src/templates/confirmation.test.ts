@@ -39,3 +39,14 @@ describe('confirmationPage', () => {
     expect(confirmationPage(null, { bg: 'f6f3ec' })).toContain('--color-background: #f6f3ec;');
   });
 });
+
+describe('confirmationPage back link in an iframe', () => {
+  it('hides the back link when embedded, for a known and an unknown booking', () => {
+    for (const html of [confirmationPage(ID), confirmationPage(null)]) {
+      const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
+      expect(head).toContain("document.documentElement.classList.add('is-embedded')");
+      expect(head).toContain('.is-embedded .back-link { display: none !important; }');
+      expect(html).toContain('<a href="/" class="back-link">');
+    }
+  });
+});

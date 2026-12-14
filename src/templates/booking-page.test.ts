@@ -64,3 +64,17 @@ describe('bookingPage theme', () => {
     expect(html).not.toContain('location.search');
   });
 });
+
+describe('bookingPage back link in an iframe', () => {
+  const html = bookingPage({ user, eventType, username: 'kevin', event: 'partner-call', slotsData: '[]' });
+
+  it('marks the document as embedded before the body renders', () => {
+    const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
+    expect(head).toContain("if (window.parent !== window) document.documentElement.classList.add('is-embedded');");
+  });
+
+  it('hides the back link when embedded and keeps it in the markup', () => {
+    expect(html).toContain('.is-embedded .back-link { display: none !important; }');
+    expect(html).toContain('<a href="/" class="back-link">');
+  });
+});

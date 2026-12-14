@@ -11,7 +11,7 @@ credentials via `wrangler.toml`, `.dev.vars`, and `wrangler secret`.
 - **Database**: D1 (SQLite) — durable data, refresh tokens
 - **Cache**: KV — access tokens (1hr TTL), admin sessions (24h), OAuth CSRF state (10min)
 - **APIs**: Google Calendar (freeBusy, event creation with attendee invites), Resend (optional confirmation email with .ics)
-- **Tests**: Vitest — 177 tests (unit + route-level with mocked D1/KV); CI via GitHub Actions
+- **Tests**: Vitest — 180 tests (unit + route-level with mocked D1/KV); CI via GitHub Actions
 - **Frontend**: Vanilla HTML/CSS/JS embedded in template literals — no build step
 - **Design**: Refined Tech Luxury aesthetic (Fraunces + DM Sans, emerald accents)
 
@@ -50,7 +50,7 @@ migrations/                # 0001 schema (6 tables) · 0002 seed · 0003 slot li
 
 ```bash
 npm run dev        # wrangler dev (localhost; session cookie auto-relaxes Secure)
-npm test           # vitest run (177 tests) — run after every change
+npm test           # vitest run (180 tests) — run after every change
 npm run typecheck  # tsc --noEmit
 npm run deploy     # wrangler deploy
 npx wrangler d1 execute gcal-scheduler --file=./migrations/FILE.sql --local   # --remote for prod
@@ -80,7 +80,7 @@ booking with conflict check, Google Calendar event + invite email on booking
 (or, when `RESEND_API_KEY` is set and the event type has `sender_domain`, a Resend
 confirmation from `SENDER_LOCAL_PART@sender_domain` with .ics and no Google attendee), admin
 dashboard (event-type CRUD, availability editor), spec-compliant slot limiting
-(even-spread), OAuth admin login, 177-test suite + CI.
+(even-spread), OAuth admin login, 180-test suite + CI.
 
 **Planned**: booking cancellation flow (`cancelBooking()` in db.ts, no route yet),
 team invitations (`invitations` table unused).
