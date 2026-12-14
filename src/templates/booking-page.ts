@@ -215,6 +215,52 @@ export function bookingPage(params: {
               }
             }
 
+            /* Step flow */
+            /* In the stacked layout the times sit below a tall calendar, and a
+               guest can miss them. Show one step at a time there: the date
+               picker, then the times with a way back. */
+            .change-date {
+              display: none;
+              align-items: center;
+              gap: 6px;
+              min-height: 44px;
+              margin-bottom: 16px;
+              padding: 0;
+              border: 0;
+              background: none;
+              color: var(--color-text-muted);
+              font-family: var(--font-body);
+              font-size: 14px;
+              font-weight: 500;
+              cursor: pointer;
+              transition: color 0.3s ease;
+            }
+
+            .change-date:hover {
+              color: var(--color-text);
+            }
+
+            .change-date:focus-visible {
+              outline: 2px solid var(--color-accent);
+              outline-offset: 4px;
+              border-radius: 4px;
+            }
+
+            @media (max-width: 1024px) {
+              .booking-interface:not(.step-times) .slots-section {
+                display: none;
+              }
+
+              .booking-interface.step-times .calendar-section {
+                display: none;
+              }
+
+              .booking-interface.step-times .change-date {
+                display: inline-flex;
+              }
+            }
+            /* End step flow */
+
             /* Calendar Section - Left side, columns 1-6 */
             .calendar-section {
               grid-column: 1 / 6;
@@ -692,9 +738,10 @@ ${overrides}
               </div>
             </header>
 
-            <div class="booking-interface">
+            <div class="booking-interface" id="booking-interface">
               <!-- Time Slots Section (Left) -->
               <div class="slots-section">
+                <button type="button" class="change-date" id="change-date" onclick="showDatePicker()">← Change date</button>
                 <div id="slots-container">
                   <div class="empty-state">
                     <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.2; margin: 0 auto 20px;">
@@ -875,6 +922,16 @@ ${overrides}
 
               // Close modal if open
               closeModal();
+
+              // Stacked layout: replace the calendar with the times, so the
+              // guest does not need to scroll to find them. The class has no
+              // effect in the two-column layout.
+              document.getElementById('booking-interface').classList.add('step-times');
+            }
+
+            function showDatePicker() {
+              // Keep the selected date, so the calendar still marks it.
+              document.getElementById('booking-interface').classList.remove('step-times');
             }
 
             function renderTimeSlots(dateStr) {
