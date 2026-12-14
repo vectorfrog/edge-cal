@@ -55,6 +55,13 @@ export function bookingPage(params: {
               --color-text-muted: #71717a;
               --color-border: #e4e4e7;
               --color-hover: #f4f4f5;
+              --color-accent-text: #ffffff;
+
+              /* Derived from the variables above, so a theme only sets the base colors */
+              --color-accent-strong: color-mix(in srgb, var(--color-accent) 81%, black);
+              --color-accent-soft: color-mix(in srgb, var(--color-accent) 6%, var(--color-surface));
+              --color-faint: color-mix(in srgb, var(--color-text) 18%, var(--color-surface));
+              --color-disabled: color-mix(in srgb, var(--color-text) 39%, var(--color-surface));
 
               /* Typography */
               --font-display: 'Fraunces', serif;
@@ -73,8 +80,8 @@ export function bookingPage(params: {
             }
 
             @keyframes glowPulse {
-              0%, 100% { box-shadow: 0 0 20px rgba(16, 185, 129, 0.3); }
-              50% { box-shadow: 0 0 30px rgba(16, 185, 129, 0.5); }
+              0%, 100% { box-shadow: 0 0 20px color-mix(in srgb, var(--color-accent) 30%, transparent); }
+              50% { box-shadow: 0 0 30px color-mix(in srgb, var(--color-accent) 50%, transparent); }
             }
 
             body {
@@ -83,8 +90,8 @@ export function bookingPage(params: {
               color: var(--color-text);
               line-height: 1.6;
               background-image:
-                radial-gradient(at 80% 20%, rgba(16, 185, 129, 0.08), transparent 50%),
-                radial-gradient(at 20% 80%, rgba(24, 24, 27, 0.05), transparent 50%);
+                radial-gradient(at 80% 20%, color-mix(in srgb, var(--color-accent) 8%, transparent), transparent 50%),
+                radial-gradient(at 20% 80%, color-mix(in srgb, var(--color-text) 5%, transparent), transparent 50%);
               min-height: 100vh;
             }
             .container {
@@ -124,16 +131,18 @@ export function bookingPage(params: {
             .event-icon {
               width: 56px;
               height: 56px;
-              background: linear-gradient(135deg, var(--color-accent), #059669);
+              background: linear-gradient(135deg, var(--color-accent), var(--color-accent-strong));
               border-radius: 12px;
               display: flex;
               align-items: center;
               justify-content: center;
               font-size: 28px;
               flex-shrink: 0;
+              /* The SVG stroke is currentColor, so it follows the accent text */
+              color: var(--color-accent-text);
               box-shadow:
-                0 4px 6px rgba(16, 185, 129, 0.15),
-                0 10px 20px rgba(16, 185, 129, 0.1);
+                0 4px 6px color-mix(in srgb, var(--color-accent) 15%, transparent),
+                0 10px 20px color-mix(in srgb, var(--color-accent) 10%, transparent);
             }
 
             .event-details h1 {
@@ -284,24 +293,24 @@ export function bookingPage(params: {
             }
 
             .day.unavailable {
-              color: #d4d4d8;
+              color: var(--color-faint);
               cursor: not-allowed;
               background: transparent;
             }
 
             .day.available:hover {
               border-color: var(--color-accent);
-              background: #f0fdf4;
+              background: var(--color-accent-soft);
               transform: translateY(-2px) scale(1.05);
-              box-shadow: 0 4px 12px rgba(16, 185, 129, 0.15);
+              box-shadow: 0 4px 12px color-mix(in srgb, var(--color-accent) 15%, transparent);
             }
 
             .day.selected {
               background: var(--color-accent);
-              color: white;
+              color: var(--color-accent-text);
               font-weight: 700;
               border-color: var(--color-accent);
-              box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+              box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent);
               animation: glowPulse 2s infinite;
             }
 
@@ -364,16 +373,16 @@ export function bookingPage(params: {
 
             .time-slot:hover {
               border-color: var(--color-accent);
-              background: #f0fdf4;
+              background: var(--color-accent-soft);
               transform: translateY(-2px);
-              box-shadow: 0 4px 12px rgba(16, 185, 129, 0.12);
+              box-shadow: 0 4px 12px color-mix(in srgb, var(--color-accent) 12%, transparent);
             }
 
             .time-slot.selected {
               background: var(--color-accent);
               border-color: var(--color-accent);
-              color: white;
-              box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+              color: var(--color-accent-text);
+              box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent);
             }
 
             .empty-state {
@@ -558,12 +567,12 @@ export function bookingPage(params: {
             input:focus, textarea:focus {
               outline: none;
               border-color: var(--color-accent);
-              box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
-              background: white;
+              box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 10%, transparent);
+              background: var(--color-surface);
             }
 
             input::placeholder, textarea::placeholder {
-              color: #a1a1aa;
+              color: var(--color-disabled);
             }
 
             textarea {
@@ -594,13 +603,13 @@ export function bookingPage(params: {
 
             .btn-primary {
               background: var(--color-accent);
-              color: white;
+              color: var(--color-accent-text);
             }
 
             .btn-primary:hover {
-              background: #059669;
+              background: var(--color-accent-strong);
               transform: translateY(-1px);
-              box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+              box-shadow: 0 4px 12px color-mix(in srgb, var(--color-accent) 30%, transparent);
             }
 
             .btn-primary:active {
@@ -608,7 +617,7 @@ export function bookingPage(params: {
             }
 
             .btn-primary:disabled {
-              background: #a1a1aa;
+              background: var(--color-disabled);
               cursor: not-allowed;
               transform: none;
               box-shadow: none;
@@ -634,7 +643,7 @@ export function bookingPage(params: {
             <header>
               <div class="event-info">
                 <div class="event-icon">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                     <line x1="16" y1="2" x2="16" y2="6"></line>
                     <line x1="8" y1="2" x2="8" y2="6"></line>
