@@ -377,6 +377,21 @@ Border and hover colors are mixed from `text` and `surface`. Accent tints and sh
 ></iframe>
 ```
 
+### Hide Saturday and Sunday
+
+Add `weekends=0` to the URL and the calendar shows Monday to Friday only.
+
+```html
+<iframe
+  src="https://edge-cal.your-subdomain.workers.dev/book/yourname/meeting?weekends=0"
+  width="100%"
+  height="800px"
+  style="border: none; border-radius: 8px;"
+></iframe>
+```
+
+Only the exact value `0` hides the weekend. This setting changes what the calendar shows. It does not change your availability, so a Saturday or Sunday that has open slots is hidden and a guest cannot pick it on that page.
+
 ### Track bookings on your site
 
 When a guest books inside the iframe, the booking page sends one message to the page that embeds it, then moves to the confirmation page. Your site records the conversion in its own analytics, so Edge-Cal needs no analytics keys and works on any number of sites.
@@ -585,7 +600,7 @@ npm run build                  # Type-check without emitting
 ### Running Tests
 
 ```bash
-npm test                       # Run the vitest suite (180 tests)
+npm test                       # Run the vitest suite (195 tests)
 npm run typecheck              # TypeScript type-check (tsc --noEmit)
 ```
 

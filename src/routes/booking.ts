@@ -28,6 +28,7 @@ import { sendConfirmationEmail, isValidTimezone } from '../email';
 import { bookingPage } from '../templates/booking-page';
 import { confirmationPage } from '../templates/confirmation';
 import { parseTheme } from '../theme';
+import { parseHideWeekends } from '../calendar-grid';
 
 const router = new Hono<{ Bindings: Env }>();
 
@@ -169,6 +170,7 @@ router.get('/book/:username/:event', async (c) => {
         slotsData,
         // Validated here, so the template never sees a raw query value.
         theme: parseTheme(c.req.query()),
+        hideWeekends: parseHideWeekends(c.req.query()),
       }));
   } catch (error) {
     console.error(

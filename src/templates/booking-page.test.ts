@@ -78,3 +78,27 @@ describe('bookingPage back link in an iframe', () => {
     expect(html).toContain('<a href="/" class="back-link">');
   });
 });
+
+describe('bookingPage weekend columns', () => {
+  const base = { user, eventType, username: 'kevin', event: 'partner-call', slotsData: '[]' };
+  const withWeekends = bookingPage(base);
+  const noWeekends = bookingPage({ ...base, hideWeekends: true });
+
+  it('shows seven weekday headers by default', () => {
+    expect(withWeekends.match(/<div class="weekday">/g)).toHaveLength(7);
+    expect(withWeekends).toContain('<div class="calendar-grid" id="calendar-grid">');
+    expect(withWeekends).toContain('const HIDE_WEEKENDS = false;');
+  });
+
+  it('shows five weekday headers and a five-column grid without weekends', () => {
+    expect(noWeekends.match(/<div class="weekday">/g)).toHaveLength(5);
+    expect(noWeekends).toContain('<div class="calendar-grid no-weekends" id="calendar-grid">');
+    expect(noWeekends).toContain('const HIDE_WEEKENDS = true;');
+    expect(noWeekends).toContain('.calendar-grid.no-weekends');
+  });
+
+  it('runs the tested grid function in the client script', () => {
+    expect(withWeekends).toContain('const calendarCells = ');
+    expect(withWeekends).toContain('calendarCells(year, month, HIDE_WEEKENDS)');
+  });
+});
