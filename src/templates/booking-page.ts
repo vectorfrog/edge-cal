@@ -586,6 +586,51 @@ export function bookingPage(params: {
               font-weight: 500;
             }
 
+            /* Embedded details step */
+            /* In an iframe the fixed modal centres in the frame, not on the
+               guest's screen. The host often gives the frame a tall fixed
+               height, so the modal lands out of view and its focus jumps the
+               host page. Inside a frame the form is a third step in normal
+               flow instead: it takes the place of the calendar and times.
+               These selectors are more specific than the modal and bottom
+               sheet rules above, so they win at all widths. */
+            .is-embedded .modal-backdrop.active {
+              position: static;
+              display: block;
+              padding: 0;
+              background: none;
+              backdrop-filter: none;
+              z-index: auto;
+              animation: fadeIn 0.25s ease-out;
+            }
+
+            .is-embedded .booking-modal {
+              max-width: 640px;
+              max-height: none;
+              overflow: visible;
+              margin: 0;
+              border-radius: 16px;
+              box-shadow:
+                0 1px 2px rgba(0, 0, 0, 0.04),
+                0 4px 8px rgba(0, 0, 0, 0.04),
+                0 12px 24px rgba(0, 0, 0, 0.06);
+              /* Fade only. A slide would move the form after the scroll. */
+              animation: fadeIn 0.25s ease-out;
+            }
+
+            .is-embedded.step-details #booking-interface {
+              display: none;
+            }
+
+            .is-embedded .modal-close {
+              display: none;
+            }
+
+            .is-embedded .change-time {
+              display: inline-flex;
+            }
+            /* End embedded details step */
+
             /* Modal Body */
             .modal-body {
               padding: 32px;
@@ -788,12 +833,14 @@ ${overrides}
                 </div>
               </div>
             </div>
-          </div>
 
-          <!-- Booking Modal -->
+          <!-- Booking Modal. It sits in the container, so in an iframe the
+               form takes the place of the booking interface, below the header.
+               Standalone, it is a fixed overlay and its place has no effect. -->
           <div class="modal-backdrop" id="modal-backdrop" onclick="closeModalOnBackdrop(event)">
             <div class="booking-modal" onclick="event.stopPropagation()">
               <div class="modal-header">
+                <button type="button" class="change-date change-time" id="change-time" onclick="closeModal()">← Change time</button>
                 <button class="modal-close" onclick="closeModal()" aria-label="Close">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                     <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -829,6 +876,7 @@ ${overrides}
               </form>
             </div>
           </div>
+          </div>
 
           <script>
             // Available slots data from server.
@@ -854,6 +902,8 @@ ${overrides}
             // Source of the tested layout function, so the page and the
             // tests run the same code.
             const calendarCells = ${calendarCells.toString()};
+            // EMBED_SCRIPT in the head sets the class before this runs.
+            const IS_EMBEDDED = document.documentElement.classList.contains('is-embedded');
 
             // Initialize calendar
             renderCalendar();
@@ -990,6 +1040,28 @@ ${overrides}
               subtitle.textContent = \`\${slot.date} at \${slot.startTime}\`;
               modal.classList.add('active');
 
+              if (IS_EMBEDDED) {
+                // The form replaces the booking interface in the flow.
+                document.documentElement.classList.add('step-details');
+                // A plain focus() scrolls the host page to the field. Bring
+                // the submit button into view first, then the top of the
+                // form. If the form is taller than the guest's screen, the
+                // top wins. The scrolls are instant, so a host page with
+                // smooth scroll does not drop the second one.
+                ['.modal-footer', '.modal-header'].forEach((selector) => {
+                  const part = modal.querySelector(selector);
+                  try {
+                    part.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+                  } catch (e) {
+                    // An old browser can reject 'instant'. The form must still open.
+                    part.scrollIntoView(false);
+                  }
+                });
+                document.getElementById('name').focus({ preventScroll: true });
+                // The host page scrolls, not this frame, so the body scroll stays on.
+                return;
+              }
+
               // Focus first input
               setTimeout(() => {
                 document.getElementById('name').focus();
@@ -1001,7 +1073,21 @@ ${overrides}
 
             function closeModal() {
               const modal = document.getElementById('modal-backdrop');
+              const wasActive = modal.classList.contains('active');
               modal.classList.remove('active');
+
+              if (IS_EMBEDDED) {
+                // Return to the times step. Keep the typed values, because
+                // the guest often goes back only to pick another time.
+                document.documentElement.classList.remove('step-details');
+                const slotEl = document.querySelector('.time-slot.selected');
+                if (wasActive && slotEl) {
+                  // The focused field is now hidden. Move the focus to the
+                  // chosen time without a scroll of the host page.
+                  slotEl.focus({ preventScroll: true });
+                }
+                return;
+              }
 
               // Reset form
               document.getElementById('booking-form').reset();
@@ -1011,6 +1097,9 @@ ${overrides}
             }
 
             function closeModalOnBackdrop(event) {
+              // Embedded, the backdrop is a plain block around the form, and
+              // a click beside the form must not close it.
+              if (IS_EMBEDDED) return;
               if (event.target === event.currentTarget) {
                 closeModal();
               }

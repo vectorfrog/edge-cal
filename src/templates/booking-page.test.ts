@@ -138,3 +138,66 @@ describe('bookingPage step flow in the stacked layout', () => {
     expect(body).not.toContain('selectedDate = null');
   });
 });
+
+describe('bookingPage details step when embedded', () => {
+  const html = bookingPage({ user, eventType, username: 'kevin', event: 'partner-call', slotsData: '[]' });
+  const css = html.slice(html.indexOf('/* Embedded details step */'), html.indexOf('/* End embedded details step */'));
+  const fn = (name: string, next: string) =>
+    html.slice(html.indexOf('function ' + name), html.indexOf('function ' + next));
+
+  it('reads the embedded class in the client script', () => {
+    expect(html).toContain("const IS_EMBEDDED = document.documentElement.classList.contains('is-embedded');");
+  });
+
+  it('puts the form in normal flow inside a frame', () => {
+    expect(css).toMatch(/\.is-embedded \.modal-backdrop\.active \{[^}]*position: static;[^}]*background: none;[^}]*backdrop-filter: none;/);
+    expect(css).toMatch(/\.is-embedded \.booking-modal \{[^}]*max-height: none;[^}]*overflow: visible;[^}]*animation: fadeIn/);
+  });
+
+  it('hides the booking interface and the close button during the details step', () => {
+    expect(css).toMatch(/\.is-embedded\.step-details #booking-interface \{\s*display: none;/);
+    expect(css).toMatch(/\.is-embedded \.modal-close \{\s*display: none;/);
+    expect(css).toMatch(/\.is-embedded \.change-time \{\s*display: inline-flex;/);
+  });
+
+  it('places the form in the container, after the booking interface', () => {
+    const backdrop = html.indexOf('id="modal-backdrop"');
+    expect(backdrop).toBeGreaterThan(html.indexOf('id="booking-interface"'));
+    // The container closes after the modal, so no other </div> follows the form.
+    const tail = html.slice(html.indexOf('</form>'), html.indexOf('<script>', html.indexOf('</form>')));
+    expect(tail.match(/<\/div>/g)).toHaveLength(3);
+  });
+
+  it('has a change-time button at the top of the form that returns to the times', () => {
+    const button = html.indexOf('id="change-time"');
+    expect(button).toBeGreaterThan(html.indexOf('id="modal-backdrop"'));
+    expect(button).toBeLessThan(html.indexOf('class="modal-title"'));
+    expect(html).toContain('class="change-date change-time" id="change-time" onclick="closeModal()"');
+  });
+
+  it('scrolls the form into view without a jump and keeps the body scroll', () => {
+    const body = fn('openModal', 'closeModal');
+    const embedded = body.slice(body.indexOf('if (IS_EMBEDDED)'), body.indexOf('return;'));
+    expect(embedded).toContain("classList.add('step-details')");
+    // The footer scrolls first, so the top of the form wins on a short screen.
+    expect(embedded).toContain("['.modal-footer', '.modal-header'].forEach(");
+    expect(embedded).toContain("scrollIntoView({ block: 'nearest', behavior: 'instant' })");
+    expect(embedded).toContain('focus({ preventScroll: true })');
+    expect(embedded).not.toContain("overflow = 'hidden'");
+    // Standalone keeps the old focus and scroll lock.
+    expect(body.slice(body.indexOf('return;'))).toContain("document.getElementById('name').focus();");
+    expect(body.slice(body.indexOf('return;'))).toContain("document.body.style.overflow = 'hidden';");
+  });
+
+  it('keeps the typed values when it returns to the times, and resets standalone', () => {
+    const body = fn('closeModal', 'closeModalOnBackdrop');
+    const embedded = body.slice(body.indexOf('if (IS_EMBEDDED)'), body.indexOf('return;'));
+    expect(embedded).toContain("classList.remove('step-details')");
+    expect(embedded).not.toContain('reset()');
+    expect(body.slice(body.indexOf('return;'))).toContain("getElementById('booking-form').reset();");
+  });
+
+  it('ignores backdrop clicks when embedded', () => {
+    expect(fn('closeModalOnBackdrop', 'cancelBooking')).toContain('if (IS_EMBEDDED) return;');
+  });
+});
