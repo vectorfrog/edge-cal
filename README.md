@@ -428,6 +428,8 @@ The message fires only inside an iframe. A guest who books on the plain link sen
 
 Inside an iframe, the booking page and the confirmation page hide their "Back" link. That link goes to the Edge-Cal home page, which would load inside your frame.
 
+Inside an iframe, the details form is a step in the page instead of a pop-up. It takes the place of the calendar and times, and a "Change time" button goes back. A pop-up would sit in the middle of a tall frame, out of the guest's view.
+
 ### Link
 
 Just link to your booking page:
@@ -604,7 +606,7 @@ npm run build                  # Type-check without emitting
 ### Running Tests
 
 ```bash
-npm test                       # Run the vitest suite (200 tests)
+npm test                       # Run the vitest suite (208 tests)
 npm run typecheck              # TypeScript type-check (tsc --noEmit)
 ```
 
